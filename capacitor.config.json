@@ -1,0 +1,8 @@
+{
+  "appId": "com.honestech.twintone",
+  "appName": "TwinTone",
+  "webDir": "www",
+  "server": { "iosScheme": "capacitor" },
+  "backgroundColor": "#0d1316",
+  "ios": { "backgroundColor": "#0d1316", "contentInset": "never" }
+}

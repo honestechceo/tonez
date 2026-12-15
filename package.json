@@ -1,0 +1,20 @@
+{
+  "name": "twintone",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TwinTone iPhone build (Capacitor). The website itself needs none of this.",
+  "scripts": {
+    "www": "node scripts/prepare-web.mjs",
+    "sync": "node scripts/prepare-web.mjs && npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.6.0",
+    "@capacitor/filesystem": "^8.0.0",
+    "@capacitor/ios": "^8.6.0",
+    "@capacitor/share": "^8.0.0",
+    "lamejs": "1.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.0"
+  }
+}
