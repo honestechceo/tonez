@@ -41,9 +41,11 @@ Make it yours:
 • Save any session or setup as an MP3 or WAV file to play anywhere.
 • Sleep timer with a gentle fade-out, and saved presets.
 
+Drum kits:
+• Drum kits under your tones: boom bap, Afro-Dominican palo drums, West African-style hand drums, a shaman frame drum you can match to your beat, a heartbeat, and temple drum with singing bowls. All made on your phone, with adjustable tempo.
+
 Test it yourself:
 • A blind test plays the real session or a no-beat version without telling you which. Rate how you feel before and after, and see your own results over time.
-• Drum kits under your tones: boom bap, Afro-Dominican palo drums, West African-style hand drums, a shaman frame drum you can match to your beat, a heartbeat, and temple drum with singing bowls. All made on your phone, with adjustable tempo.
 
 TwinTone Pro (one-time purchase) unlocks your own sessions, saved audio files, your own music, drum kits, speaker modes and blind tests. Each has free tries first. The tone generator, beats, popular tones, guide, presets, sleep timer and built-in sessions are always free.
 
