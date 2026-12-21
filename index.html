@@ -326,6 +326,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .2s; }
 .switch[aria-checked="true"] { background: var(--left); }
 .switch[aria-checked="true"]::after { transform: translateX(20px); }
+.sample-btn { width: 100%; margin-top: 8px; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.sample-btn small { font-size: 12px; font-weight: 600; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } * { transition: none !important; } }
 </style>
 
@@ -1425,6 +1427,19 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     const dc = new OAC(2, 1, EXP_SR);
     return new Promise((res, rej) => { const p = dc.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
   }
+  // Free sample song bundled with TwinTone. It doesn't use a Pro try, and only a marker is saved (not the file).
+  const SAMPLE = { title: 'The Ember Was Never Gone', url: 'music/the-ember-was-never-gone.mp3' };
+  async function loadSample(restoring) {
+    MUS.err = ''; MUS.loading = true; renderMusic();
+    try {
+      const r = await fetch(SAMPLE.url); if (!r.ok) throw new Error('fetch');
+      const buf = await decodeFile(await r.blob());
+      stopMusic(); MUS.buf = buf; MUS.off = 0; MUS.name = SAMPLE.title; MUS.sample = true;
+      if (st.playing && MUS.on) startMusic();
+      if (!restoring) idbSet('music', { sample: true }).catch(() => {});
+    } catch { MUS.err = restoring ? '' : "The sample song didn't load. Check your connection and try again."; }
+    MUS.loading = false; renderMusic(); renderExport();
+  }
   async function loadMusic(file, restoring) {
     MUS.err = '';
     if (file.size > 120e6) { MUS.err = 'That file is too big. Pick one under 120 MB.'; renderMusic(); return; }
@@ -1432,7 +1447,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     MUS.loading = true; renderMusic();
     try {
       const buf = await decodeFile(file);
-      stopMusic(); MUS.buf = buf; MUS.off = 0; MUS.name = (file.name || '').replace(/\.[^.]+$/, '') || 'My music';
+      stopMusic(); MUS.buf = buf; MUS.off = 0; MUS.sample = false; MUS.name = (file.name || '').replace(/\.[^.]+$/, '') || 'My music';
       if (st.playing && MUS.on) startMusic();
       if (!restoring) idbSet('music', { file, name: file.name || 'My music' }).catch(() => {});
     } catch { MUS.err = restoring ? '' : "That file couldn't be opened. Try an MP3, M4A or WAV file."; }
@@ -1458,6 +1473,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     if (m) { MUS.on = m.on !== false; MUS.loop = m.loop !== false; if (typeof m.vol === 'number') MUS.vol = m.vol; }
     try {
       const rec = await idbGet('music');
+      if (rec && rec.sample) { await loadSample(true); return; }
       if (rec && rec.file) { const f = rec.file; try { Object.defineProperty(f, 'name', { value: rec.name }); } catch {} await loadMusic(f.name ? f : new File([f], rec.name || 'My music'), true); }
     } catch {}
   }
@@ -1469,7 +1485,9 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       c.innerHTML = `<span class="label">Your music</span>
         <p class="hint" style="margin:8px 0 12px">Play a song or recording under the tones. Pick an audio file saved on this device. Songs from Apple Music or Spotify can't be added.</p>
         <label class="btn-sec file-btn">${MUS.loading ? 'Loading…' : '+ Add a song or recording'}<input type="file" id="musFile" accept="audio/*,.mp3,.m4a,.wav,.aac,.flac,.ogg"></label>
+        <button class="btn-sec sample-btn" id="musSample"${MUS.loading ? ' disabled' : ''}><span>▶ Try the sample song</span><small>${SAMPLE.title} · free</small></button>
         ${MUS.err ? `<p class="err">${esc(MUS.err)}</p>` : ''}`;
+      $('musSample').addEventListener('click', () => loadSample());
       $('musFile').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) loadMusic(f); });
       return;
     }
