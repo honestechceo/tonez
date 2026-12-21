@@ -37,12 +37,14 @@ Sessions:
 • Four built-in sessions, including a 40-minute theta journey.
 
 Make it yours:
-• Play your own music or recordings under the tones.
+• Play your own music or recordings under the tones, or try the free sample song.
 • Save any session or setup as an MP3 or WAV file to play anywhere.
 • Sleep timer with a gentle fade-out, and saved presets.
+• A live galaxy background with shooting stars (you can turn it off).
 
 Drum kits:
-• Drum kits under your tones: boom bap, Afro-Dominican palo drums, West African-style hand drums, a shaman frame drum you can match to your beat, a heartbeat, and temple drum with singing bowls. All made on your phone, with adjustable tempo.
+• Six drum loops to play under your tones: boom bap, Afro-Dominican palo drums, West African-style hand drums, a shaman frame drum you can match to your beat, a heartbeat, and a temple drum with singing bowls.
+• Set the tempo of each one. They play in sessions and in saved files too.
 
 Test it yourself:
 • A blind test plays the real session or a no-beat version without telling you which. Rate how you feel before and after, and see your own results over time.
