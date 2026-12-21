@@ -312,9 +312,24 @@ input[type=range]:disabled { opacity: .35; }
 .pro-row b { display: block; }
 .pro-tick { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--raised); color: var(--left); font-weight: 800; font-size: 13px; margin-top: 1px; }
 .btn:disabled { opacity: .6; }
+/* galaxy background */
+.sky { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; display: none; }
+html.galaxy .sky { display: block; }
+html.galaxy { background: #04060c; }
+html.galaxy body { background: transparent; }
+html.galaxy body::before { background: rgba(4, 6, 12, .55); }
+html.galaxy .card { background: rgba(14, 20, 28, .52); border-color: rgba(255, 255, 255, .07); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+html.galaxy .player { background: radial-gradient(120% 70% at 50% 0%, rgba(21, 37, 43, .55) 0%, rgba(5, 8, 14, .6) 62%); }
+html.galaxy .player .preview { background: rgba(18, 26, 32, .7); }
+html.galaxy .transport { background: rgba(8, 11, 19, .6); }
+.switch { margin-left: auto; flex: none; width: 50px; height: 30px; border-radius: 99px; background: var(--line); position: relative; transition: background .2s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.switch[aria-checked="true"] { background: var(--left); }
+.switch[aria-checked="true"]::after { transform: translateX(20px); }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } * { transition: none !important; } }
 </style>
 
+<canvas class="sky" id="skyBg" aria-hidden="true"></canvas><canvas class="sky" id="skyFx" aria-hidden="true"></canvas>
 <div class="app">
   <header>
     <div class="brand">
@@ -828,6 +843,8 @@ input[type=range]:disabled { opacity: .35; }
         <div class="list"><p>For relaxation and listening only. Not a medical device, and not meant to diagnose, treat or prevent any condition. Keep the volume moderate. Don't use it while driving or operating machinery.</p></div>
         <div class="label list-label">TwinTone Pro</div>
         <div class="list"><button class="item" id="aboutPro"><span><span class="t">${PRO.on ? 'Pro is unlocked' : 'Pay once, keep it forever'}</span><span class="s">${PRO.on ? 'Thank you!' : 'Your own sessions, saved files, your music, speaker modes and blind tests'}</span></span><span class="r"><b>${PRO.on ? '✓' : esc(PRO.price)}</b></span></button></div>
+        <div class="label list-label">Look</div>
+        <div class="list"><div class="item"><span><span class="t">Galaxy background</span><span class="s">Stars and shooting stars behind the controls. Turn off to save battery.</span></span><button class="switch" id="galaxySw" role="switch" aria-checked="${SKY.on}" aria-label="Galaxy background"></button></div></div>
         <div class="label list-label">Privacy</div>
         <div class="list"><p>TwinTone collects no data. Your presets and settings stay in this browser.</p></div>
         <div class="label list-label">Playing in the background</div>
@@ -835,6 +852,7 @@ input[type=range]:disabled { opacity: .35; }
       </div>`);
     $('sheet').querySelector('[data-close]').onclick = closeSheet;
     $('aboutPro').onclick = () => openPro();
+    $('galaxySw').onclick = e => { setGalaxy(!SKY.on); e.currentTarget.setAttribute('aria-checked', SKY.on); };
   }
 
   /* ---------- frequency guide ---------- */
@@ -1887,6 +1905,102 @@ input[type=range]:disabled { opacity: .35; }
     setTimeout(async () => { try { const r = await Store.getPurchases({ productType: 'inapp' }); if (owns(r && r.purchases)) setPro(true); } catch {} }, 800);
   });
 
+  /* ---------- galaxy background ---------- */
+  // Drawn live at the screen's full sharpness (no image to download): a deep-space gradient,
+  // a Milky Way band with nebula clouds in TwinTone's colors and a few thousand stars on one
+  // still layer, then twinkling stars and shooting stars on a light animated layer at ~30 fps.
+  // Stops while the app is in the background; Reduce Motion keeps it still.
+  const SKY = { on: store.get('twintone.galaxy', true) !== false, raf: 0, last: 0, tw: [], shots: [], next: 0, w: 0, h: 0, dpr: 1 };
+  const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+  function skyBuild() {
+    const bg = $('skyBg'), fx = $('skyFx'), dpr = Math.min(3, window.devicePixelRatio || 1);
+    const w = bg.clientWidth || innerWidth, h = bg.clientHeight || innerHeight;
+    SKY.w = w; SKY.h = h; SKY.dpr = dpr;
+    [bg, fx].forEach(c => { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); });
+    const g = bg.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    let seed = 20261221; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const base = g.createLinearGradient(0, 0, w * .35, h);
+    base.addColorStop(0, '#080b17'); base.addColorStop(.5, '#0a0e1d'); base.addColorStop(1, '#04060c');
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    const S = Math.max(w, h);
+    const glow = (x, y, r, col, a) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${col},${a})`); q.addColorStop(.45, `rgba(${col},${a * .35})`); q.addColorStop(1, `rgba(${col},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
+    // the band runs from the top right to the bottom left
+    const ax = w * 1.08, ay = -h * .06, bx = -w * .12, by = h * .98, L = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / L, uy = (by - ay) / L, nx = -uy, ny = ux;
+    const on = (t, off) => [ax + ux * L * t + nx * off, ay + uy * L * t + ny * off];
+    g.globalCompositeOperation = 'lighter';
+    const COLS = ['60,196,203', '181,156,255', '240,118,91', '80,110,255', '60,196,203'];
+    for (let i = 0; i < 30; i++) { const [x, y] = on(rnd(), (rnd() - .5) * S * .2); glow(x, y, S * (.07 + rnd() * .17), COLS[i % COLS.length], .09 + rnd() * .1); }
+    { const [x, y] = on(.52, 0); glow(x, y, S * .26, '255,214,190', .12); glow(x, y, S * .1, '255,236,220', .12); }
+    for (let i = 0, n = Math.round(w * h / 36); i < n; i++) {
+      const [x, y] = on(rnd(), (rnd() + rnd() + rnd() - 1.5) * S * .085);
+      g.fillStyle = `rgba(255,255,255,${(.05 + rnd() * .2).toFixed(3)})`; g.fillRect(x, y, .8, .8);
+    }
+    SKY.tw = [];
+    for (let i = 0, n = Math.round(w * h / 600); i < n; i++) {
+      const x = rnd() * w, y = rnd() * h, m = rnd(), r = m > .986 ? 1.7 : m > .92 ? 1.1 : .55 + rnd() * .3;
+      const k = rnd(), col = k < .14 ? '190,215,255' : k < .24 ? '255,226,196' : '255,255,255', a = .3 + rnd() * .7;
+      if (r > 1 && SKY.tw.length < 110) { SKY.tw.push({ x, y, r, col, a, ph: rnd() * 6.283, sp: .5 + rnd() * 1.6 }); continue; }
+      g.fillStyle = `rgba(${col},${a.toFixed(3)})`; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill();
+    }
+    g.globalCompositeOperation = 'source-over';
+    const v = g.createRadialGradient(w / 2, h * .42, Math.min(w, h) * .35, w / 2, h * .42, S * .85);
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.35)'); g.fillStyle = v; g.fillRect(0, 0, w, h);
+    skyDraw(performance.now(), 0);
+  }
+  function skyDraw(now, dt) {
+    const c = $('skyFx'), g = c.getContext('2d'), t = now / 1000, still = reduceMotion();
+    g.setTransform(SKY.dpr, 0, 0, SKY.dpr, 0, 0); g.clearRect(0, 0, SKY.w, SKY.h);
+    g.globalCompositeOperation = 'lighter';
+    for (const s of SKY.tw) {
+      const a = s.a * (still ? .8 : .5 + .5 * Math.sin(t * s.sp + s.ph));
+      g.fillStyle = `rgba(${s.col},${(a * .18).toFixed(3)})`; g.beginPath(); g.arc(s.x, s.y, s.r * 3.2, 0, 6.283); g.fill();
+      g.fillStyle = `rgba(${s.col},${a.toFixed(3)})`; g.beginPath(); g.arc(s.x, s.y, s.r, 0, 6.283); g.fill();
+    }
+    if (!still) {
+      if (now > SKY.next) {
+        SKY.next = now + 2200 + Math.random() * 5000;
+        const ang = (18 + Math.random() * 26) * Math.PI / 180, sp = 650 + Math.random() * 500;
+        SKY.shots.push({ x: SKY.w * (.25 + Math.random() * .85), y: SKY.h * (-.02 + Math.random() * .4), vx: -Math.cos(ang) * sp, vy: Math.sin(ang) * sp, age: 0, life: .7 + Math.random() * .6, len: 90 + Math.random() * 110 });
+      }
+      SKY.shots = SKY.shots.filter(s => (s.age += dt) < s.life);
+      for (const s of SKY.shots) {
+        s.x += s.vx * dt; s.y += s.vy * dt;
+        const f = s.age / s.life, a = f < .15 ? f / .15 : 1 - (f - .15) / .85, sp = Math.hypot(s.vx, s.vy);
+        const tx = s.x - s.vx / sp * s.len, ty = s.y - s.vy / sp * s.len;
+        const lg = g.createLinearGradient(s.x, s.y, tx, ty);
+        lg.addColorStop(0, `rgba(255,255,255,${(.95 * a).toFixed(3)})`); lg.addColorStop(.25, `rgba(160,225,255,${(.45 * a).toFixed(3)})`); lg.addColorStop(1, 'rgba(120,180,255,0)');
+        g.strokeStyle = lg; g.lineWidth = 1.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(tx, ty); g.stroke();
+        const hg = g.createRadialGradient(s.x, s.y, 0, s.x, s.y, 7); hg.addColorStop(0, `rgba(255,255,255,${(.8 * a).toFixed(3)})`); hg.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = hg; g.fillRect(s.x - 7, s.y - 7, 14, 14);
+      }
+    }
+    g.globalCompositeOperation = 'source-over';
+  }
+  function skyLoop(now) {
+    SKY.raf = 0;
+    if (!SKY.on || document.hidden || reduceMotion()) return;
+    SKY.raf = requestAnimationFrame(skyLoop);
+    const dt = SKY.last ? Math.min(.1, (now - SKY.last) / 1000) : 0;
+    if (now - SKY.last < 32) return;
+    SKY.last = now; skyDraw(now, dt);
+  }
+  function skyStart() { if (SKY.on && !SKY.raf) { SKY.last = 0; SKY.raf = requestAnimationFrame(skyLoop); } }
+  function setGalaxy(on) {
+    SKY.on = on; store.set('twintone.galaxy', on);
+    document.documentElement.classList.toggle('galaxy', on);
+    if (on) { skyBuild(); skyStart(); } else if (SKY.raf) { cancelAnimationFrame(SKY.raf); SKY.raf = 0; }
+  }
+  let skyW = 0, skyH = 0, skyT;
+  window.addEventListener('resize', () => {
+    clearTimeout(skyT);
+    skyT = setTimeout(() => {
+      if (!SKY.on) return;
+      const c = $('skyBg'), w = c.clientWidth, h = c.clientHeight;
+      if (w !== skyW || Math.abs(h - skyH) > skyH * .15) { skyW = w; skyH = h; skyBuild(); }
+    }, 200);
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) skyStart(); });
+
   /* ---------- wire up ---------- */
   function sizeBeat() { const bi = $('beatIn'); bi.style.width = Math.max(1.4, bi.value.length * .62 + .35) + 'em'; }
   const numIn = (el, apply) => {
@@ -1908,6 +2022,7 @@ input[type=range]:disabled { opacity: .35; }
   applyMode();
   renderBlindCard();
   proInit();
+  if (SKY.on) { document.documentElement.classList.add('galaxy'); requestAnimationFrame(() => { const c = $('skyBg'); skyW = c.clientWidth; skyH = c.clientHeight; skyBuild(); skyStart(); }); }
   restoreMusic();
   $('chips').innerHTML = QUICK.map(([n, v]) => `<button class="chip" data-v="${v}" aria-pressed="false" aria-label="${n} ${v} hertz"><b>${fmt(v)}</b><small>${n}</small></button>`).join('');
   document.querySelectorAll('#chips .chip').forEach(c => c.addEventListener('click', () => setBeat(+c.dataset.v)));
