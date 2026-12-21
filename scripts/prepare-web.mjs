@@ -28,6 +28,9 @@ swap('On iPhone, a web page usually stops sound when the screen locks or you swi
      'TwinTone keeps playing when you lock the screen or switch apps, and it plays even with the ring switch on silent. Sessions keep the screen on while they run.');
 swap("<p class=\"err\">Saving may be blocked in this preview. It works when TwinTone is opened from its own website.</p>", '');
 const appCss = (await readFile(join(root, 'app/app.css'), 'utf8')).replace(/\/\*.*?\*\//gs, '').replace(/\s*\n\s*/g, '');
+// iPhone app: no double-tap or pinch zoom, like a native app.
+html = html.replace('width=device-width,initial-scale=1,viewport-fit=cover', 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover');
+if (!html.includes('user-scalable=no')) throw new Error('viewport not patched');
 html = html.replace('<head>', `<head><script>document.documentElement.classList.add('native')</script><script src="capacitor.js"></script><script src="native.js"></script><style id="app-css">${appCss}</style>`);
 if (/fonts\.googleapis|cdn\.jsdelivr/.test(html)) throw new Error('prepare-web: an online-only link is still in index.html');
 await writeFile(join(dest, 'index.html'), html);
