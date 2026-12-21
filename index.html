@@ -270,6 +270,13 @@ input[type=range]:disabled { opacity: .35; }
 .mus-name b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mus-name span { color: var(--muted); font-weight: 700; flex: none; }
 .seg.seg2 { grid-template-columns: repeat(2, 1fr); margin: 8px 0; }
+.kits { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.kits button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 11px 12px; min-height: 60px; border-radius: 12px; background: var(--raised); text-align: left; border: 1.5px solid transparent; }
+.kits button b { font-size: 15px; }
+.kits button span { font-size: 12px; color: var(--muted); font-weight: 600; line-height: 1.25; }
+.kits button[aria-pressed="true"] { border-color: var(--right); background: rgba(240,118,91,.14); }
+.pro-pill { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px; background: rgba(240,118,91,.18); color: #f6a08c; }
+.drm-bpm { font-weight: 700; color: var(--muted); }
 .seg.seg5 { grid-template-columns: repeat(5, 1fr); margin-top: 0; }
 .seg button:disabled { opacity: .4; cursor: default; }
 .xprog { padding: 18px 2px 6px; display: flex; flex-direction: column; gap: 10px; }
@@ -402,6 +409,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   </section>
 
   <section class="card" aria-label="Your music" id="musicCard"></section>
+  <section class="card" aria-label="Drums" id="drumCard"></section>
   <section class="card" aria-label="Save as audio file" id="exportCard"></section>
 
   <p class="disclaimer">TwinTone is for relaxation and listening. It is not a medical device and makes no health claims. Don't use it while driving.</p>
@@ -621,10 +629,10 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     if (!ctx) build();
     try { if (ctx.state !== 'running') await ctx.resume(); } catch {}
     try { keepAlive && keepAlive.play().catch(() => {}); } catch {}
-    st.playing = true; applyLevel(); startMusic(); renderTransport(); mediaSession();
+    st.playing = true; applyLevel(); startMusic(); startDrums(); renderTransport(); mediaSession();
   }
   function pause() {
-    st.playing = false; applyLevel(); stopMusic(.3); renderTransport(); mediaSession();
+    st.playing = false; applyLevel(); stopMusic(.3); stopDrums(.3); renderTransport(); mediaSession();
     try { keepAlive && keepAlive.pause(); } catch {}
   }
   const toggle = () => st.playing ? pause() : play();
@@ -1108,6 +1116,11 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       const ms = ac.createBufferSource(); ms.buffer = MUS.buf; ms.loop = MUS.loop; ms.connect(mg);
       ms.start(T0); ms.stop(END + .3);
     }
+    if (DRM.buf && DRM.on) {
+      const dg = ac.createGain(); dg.gain.value = drmLevel(); dg.connect(env);
+      const ds = ac.createBufferSource(); ds.buffer = DRM.buf; ds.loop = true; ds.connect(dg);
+      ds.start(T0); ds.stop(END + .3);
+    }
 
     const fin = Math.min(8, S.total / 4), fout = Math.min(15, S.total / 4);
     env.gain.setValueAtTime(0, T0); env.gain.linearRampToValueAtTime(1, T0 + fin);
@@ -1404,6 +1417,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   /* ---------- your music ---------- */
   // Decoded once at 44.1 kHz so the same buffer plays live, inside sessions and in saved files.
   const EXP_SR = 44100;
+  const PRO_ON0 = store.get('twintone.pro', false) === true;
   const MUS = { name: '', buf: null, on: true, loop: true, vol: .6, src: null, g: null, off: 0, t0: 0, loading: false, err: '' };
   const musLevel = () => MUS.vol * MUS.vol;
   function startMusic() {
@@ -1503,6 +1517,159 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     $('musDel').addEventListener('click', () => { idbDel('music').catch(() => {}); stopMusic(); MUS.buf = null; MUS.name = ''; MUS.off = 0; renderMusic(); renderExport(); });
   }
 
+  /* ---------- drum kits (Pro) ---------- */
+  // Every hit is synthesized on the phone (no samples), rendered once into a seamless loop at 44.1 kHz,
+  // then played like your music: live, inside sessions and in saved files. Tempo changes re-render it.
+  // Patterns: one string per bar (cycled), one character per step. X loud, x normal, o soft, . rest.
+  const KITS = {
+    boom: { name: 'Boom bap', sub: 'Dusty 90s hip hop', bpm: 88, min: 70, max: 110, spb: 4, beats: 4, swing: .14,
+      pat: { kick: ['X......x..X.....', 'X......x..X..x..'], snare: ['....X.......X...', '....X.......X..o'],
+        hat: ['x.o.x.o.x.o.x.o.', 'x.o.x.o.x.o.x...'], ohat: ['................', '..............x.'] } },
+    palo: { name: 'Palo drums', sub: 'Afro-Dominican · 12/8', bpm: 100, min: 80, max: 132, spb: 3, beats: 4, human: 1,
+      pat: { mayor: ['X.....o..X..', 'X..x..o.xX..', 'X.....o..X..', 'X..x.xo..Xx.'], alca: ['X.xX.xX.xX.x'],
+        stick: ['x.x.xx.x.x.x'], maraca: ['xooxooxooxoo'] } },
+    hand: { name: 'Hand drums', sub: 'West African style', bpm: 104, min: 84, max: 130, spb: 4, beats: 4, human: 1,
+      pat: { bass: ['X......X..X.....', 'X......X..X...x.'], tone: ['..x.x.....x.x...', '..x.x.....x.x.x.'],
+        slap: ['....X.......X.X.', '....X.....X.X...'], bell: ['x.x.x..x.x.x..x.'] } },
+    shaman: { name: 'Shaman drum', sub: 'Steady frame drum · theta pace', bpm: 270, min: 180, max: 420, spb: 1, beats: 4, human: 1, match: 1,
+      pat: { frame: ['Xxxx'] } },
+    heart: { name: 'Heartbeat', sub: 'Slow and steady', bpm: 60, min: 45, max: 90, spb: 4, beats: 1,
+      pat: { lub: ['X...'], dub: ['.x..'] } },
+    temple: { name: 'Temple', sub: 'Frame drum and singing bowls', bpm: 60, min: 40, max: 80, spb: 1, beats: 4,
+      pat: { frame: ['X.o.', 'x.o.', 'X.o.', 'x.oo'], bowl1: ['X...', '....', '....', '....'], bowl2: ['....', '....', 'x...', '....'] } }
+  };
+  const DRM = Object.assign({ kit: 'boom', on: false, vol: .55, bpm: {}, buf: null, src: null, g: null, t0: 0, busy: false, err: '' }, (() => {
+    const m = store.get('twintone.drums', null) || {};
+    return { kit: KITS[m.kit] ? m.kit : 'boom', vol: typeof m.vol === 'number' ? m.vol : .55, bpm: m.bpm || {}, on: !!m.on && PRO_ON0 };
+  })());
+  const drmLevel = () => DRM.vol * DRM.vol;
+  const drmBpm = k => { const K = KITS[k || DRM.kit], b = DRM.bpm[k || DRM.kit]; return Math.min(K.max, Math.max(K.min, typeof b === 'number' ? b : K.bpm)); };
+  const saveDrm = () => store.set('twintone.drums', { kit: DRM.kit, vol: DRM.vol, bpm: DRM.bpm, on: DRM.on });
+
+  async function renderKit(k, bpm) {
+    const K = KITS[k], sr = EXP_SR, beat = 60 / bpm, step = beat / K.spb, barSec = beat * K.beats;
+    const nPat = Math.max(...Object.values(K.pat).map(a => a.length));
+    let bars = nPat; while (bars * barSec < 8) bars += nPat;                       // at least 8 s, so repeats vary
+    const loopSec = bars * barSec, tail = Math.min(loopSec, 10), len = Math.round(loopSec * sr);
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const oc = new OAC(2, len + Math.round(tail * sr), sr);
+    const bus = oc.createGain(); bus.connect(oc.destination);
+    const nb = oc.createBuffer(1, sr, sr), nd = nb.getChannelData(0); for (let i = 0; i < sr; i++) nd[i] = Math.random() * 2 - 1;
+    const outAt = pan => { if (!pan || !oc.createStereoPanner) return bus; const p = oc.createStereoPanner(); p.pan.value = pan; p.connect(bus); return p; };
+    const env = (t, peak, dec, att) => { const g = oc.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + (att || .002)); g.gain.setTargetAtTime(0, t + (att || .002), dec / 4); return g; };
+    const noise = (t, dur, type, f, q, peak, dec, pan, att) => {
+      const s = oc.createBufferSource(); s.buffer = nb; const fl = oc.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+      const g = env(t, peak, dec, att); s.connect(fl); fl.connect(g); g.connect(outAt(pan)); s.start(t, Math.random() * .5, dur);
+    };
+    const tone = (t, f0, f1, glide, type, peak, dec, pan) => {
+      const o = oc.createOscillator(); o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + glide);
+      const g = env(t, peak, dec); o.connect(g); g.connect(outAt(pan)); o.start(t); o.stop(t + dec * 1.6 + .05);
+    };
+    const drum = (t, v, f, dec, pan, slap) => {                                   // a tuned skin: pitch drop + stick noise
+      tone(t, f * 1.6, f, .035, 'sine', v, dec, pan);
+      noise(t, .08, 'bandpass', slap ? f * 7 : f * 3.5, slap ? .8 : 1.4, v * (slap ? .55 : .22), slap ? .07 : .03, pan);
+    };
+    const bowl = (t, v, f) => [[1, 1, 9], [2.76, .45, 5], [5.4, .22, 3], [8.93, .1, 2]].forEach(([m, a, d], i) => {
+      tone(t, f * m, f * m, .01, 'sine', v * a * .22, d, i % 2 ? .25 : -.25); tone(t, f * m + .7, f * m + .7, .01, 'sine', v * a * .18, d, i % 2 ? -.25 : .25);
+    });
+    const V = {
+      kick: (t, v) => { tone(t, 150, 46, .09, 'sine', v, .42); noise(t, .01, 'highpass', 3000, .7, v * .25, .004); },
+      snare: (t, v) => { noise(t, .3, 'bandpass', 1900, .7, v * .75, .2); tone(t, 200, 180, .05, 'triangle', v * .4, .09); },
+      hat: (t, v) => noise(t, .08, 'highpass', 7500, .7, v * .32, .045, .15),
+      ohat: (t, v) => noise(t, .4, 'highpass', 7000, .7, v * .3, .28, .15),
+      mayor: (t, v) => drum(t, v * .95, 72, .65, -.2),
+      alca: (t, v) => drum(t, v * .6, 185, .22, .3, v > .8),
+      stick: (t, v) => { noise(t, .05, 'bandpass', 2600, 4, v * .35, .03, .4); tone(t, 950, 900, .01, 'sine', v * .12, .03, .4); },
+      maraca: (t, v) => noise(t, .1, 'highpass', 5200, .7, v * .22, .06, -.45, .012),
+      bass: (t, v) => drum(t, v, 78, .35, 0),
+      tone: (t, v) => drum(t, v * .7, 330, .16, -.15),
+      slap: (t, v) => drum(t, v * .7, 420, .1, -.15, 1),
+      bell: (t, v) => { tone(t, 1380, 1380, .01, 'sine', v * .18, .18, .35); tone(t, 2070, 2070, .01, 'sine', v * .1, .12, .35); },
+      frame: (t, v) => { tone(t, 95, 60, .05, 'sine', v, .55); noise(t, .1, 'lowpass', 500, .7, v * .3, .06); },
+      lub: (t, v) => tone(t, 70, 48, .04, 'sine', v, .22),
+      dub: (t, v) => tone(t, 80, 58, .04, 'sine', v * .75, .18),
+      bowl1: (t, v) => bowl(t, v, 256), bowl2: (t, v) => bowl(t, v, 341.3)
+    };
+    const VEL = { X: 1, x: .72, o: .42 };
+    for (let b = 0; b < bars; b++) for (const [voice, rows] of Object.entries(K.pat)) {
+      const row = rows[b % rows.length];
+      for (let s = 0; s < row.length; s++) {
+        const v = VEL[row[s]]; if (!v) continue;
+        let t = b * barSec + s * step;
+        if (K.swing && s % 2) t += step * K.swing;
+        if (K.human) t += (Math.random() - .5) * .008;
+        V[voice](Math.max(0, t), v * (1 - Math.random() * .12));
+      }
+    }
+    const r = await new Promise((res, rej) => { oc.oncomplete = e => res(e.renderedBuffer); const p = oc.startRendering(); if (p && p.then) p.then(res, rej); });
+    const out = new OAC(2, 1, sr).createBuffer(2, len, sr);
+    let peak = 0; const chans = [0, 1].map(c => { const a = r.getChannelData(c), o = new Float32Array(len); o.set(a.subarray(0, len));
+      for (let i = len; i < a.length; i++) o[i - len] += a[i];                    // fold the ring-out back to the start: seamless loop
+      for (let i = 0; i < len; i++) { const x = Math.abs(o[i]); if (x > peak) peak = x; } return o; });
+    const k2 = peak > 0 ? .8 / peak : 1;
+    chans.forEach((o, c) => { for (let i = 0; i < len; i++) o[i] *= k2; out.getChannelData(c).set(o); });
+    return out;
+  }
+  let drmJob = 0, drmT;
+  function rebuildDrums(now) {
+    clearTimeout(drmT);
+    drmT = setTimeout(async () => {
+      const job = ++drmJob; DRM.busy = true; DRM.err = '';
+      try {
+        const buf = await renderKit(DRM.kit, drmBpm());
+        if (job !== drmJob) return;
+        const live = !!DRM.src; stopDrums(); DRM.buf = buf; if (live || (st.playing && DRM.on)) startDrums();
+      } catch { DRM.err = "The drums couldn't be built on this phone."; }
+      if (job === drmJob) { DRM.busy = false; renderDrums(); renderExport(); }
+    }, now ? 0 : 220);
+  }
+  function startDrums() {
+    if (!ctx || !DRM.buf || !DRM.on || DRM.src) return;
+    if (!DRM.g) { DRM.g = ctx.createGain(); DRM.g.connect(out); }
+    DRM.g.gain.value = drmLevel();
+    const s = ctx.createBufferSource(); s.buffer = DRM.buf; s.loop = true; s.connect(DRM.g); s.start(ctx.currentTime + .03);
+    DRM.src = s;
+  }
+  function stopDrums(delay) {
+    const s = DRM.src; if (!s || !ctx) return; DRM.src = null;
+    try { s.stop(ctx.currentTime + (delay || 0)); } catch {}
+  }
+  function drumsOn(v) {
+    if (v && !DRM.on && !gate('drums')) return false;
+    DRM.on = v; saveDrm();
+    if (!v) stopDrums(); else if (!DRM.buf) rebuildDrums(true); else if (st.playing) startDrums();
+    renderDrums(); renderExport(); return true;
+  }
+  const beatHz = () => Math.abs(st.R.f - st.L.f);
+  function renderDrums() {
+    const c = $('drumCard'); if (!c) return;
+    const K = KITS[DRM.kit], bpm = drmBpm(), hz = beatHz(), mHz = Math.round(hz * 10) / 10;
+    const canMatch = K.match && hz * 60 >= K.min && hz * 60 <= K.max;
+    c.innerHTML = `<div class="row"><span class="label">Drums</span>${PRO.on ? '' : '<span class="pro-pill">Pro</span>'}</div>
+      <p class="hint" style="margin:6px 0 10px">A drum loop under the tones. Built on your phone, nothing to download.</p>
+      <div class="kits">${Object.entries(KITS).map(([k, x]) => `<button data-kit="${k}" aria-pressed="${DRM.on && DRM.kit === k}"><b>${x.name}</b><span>${x.sub}</span></button>`).join('')}</div>
+      ${DRM.on ? `<div class="row" style="margin-top:12px"><span class="label">Tempo</span><span class="num drm-bpm">${DRM.busy ? 'Building…' : `${bpm} BPM${K.spb === 1 && bpm >= 120 ? ` · ${(bpm / 60).toFixed(1)} hits a second` : ''}`}</span></div>
+      <div class="nudge" style="margin-top:6px"><button data-bpm="-5">−5</button><button data-bpm="-1">−1</button><button data-bpm="1">+1</button><button data-bpm="5">+5</button></div>
+      ${K.match ? `<p class="hint" style="margin-top:8px">Traditional shamanic drumming runs about 4 to 7 beats a second, the same range as theta.</p>
+        <button class="chipbtn" id="drmMatch" style="margin-top:6px"${canMatch ? '' : ' disabled'}>${canMatch ? `Match my beat · ${mHz} Hz = ${Math.round(hz * 60)} BPM` : 'Match my beat (set a 3–7 Hz beat first)'}</button>` : ''}
+      <div class="vol" style="margin-top:12px">${SPK_LO}<input type="range" id="drmVol" min="0" max="100" value="${Math.round(DRM.vol * 100)}" aria-label="Drum level" style="--c: var(--muted)">${SPK_HI}</div>
+      <button class="btn-sec" id="drmOff" style="width:100%;margin-top:10px;min-height:44px">Turn drums off</button>
+      <p class="hint">Plays under the tones, inside sessions and in saved files.</p>` : ''}
+      ${DRM.err ? `<p class="err">${esc(DRM.err)}</p>` : ''}`;
+    c.querySelectorAll('[data-kit]').forEach(b => b.addEventListener('click', () => {
+      const k = b.dataset.kit;
+      if (DRM.on && DRM.kit === k) return;
+      if (!DRM.on && !gate('drums')) return;
+      DRM.kit = k; DRM.on = true; saveDrm(); renderDrums(); rebuildDrums(true);
+      if (!st.playing && !S.sess) play();
+    }));
+    const setBpm = v => { DRM.bpm[DRM.kit] = Math.round(Math.min(K.max, Math.max(K.min, v))); saveDrm(); DRM.busy = true; renderDrums(); rebuildDrums(); };
+    c.querySelectorAll('[data-bpm]').forEach(b => b.addEventListener('click', () => setBpm(drmBpm() + +b.dataset.bpm)));
+    const m = $('drmMatch'); if (m) m.addEventListener('click', () => setBpm(hz * 60));
+    const v = $('drmVol'); if (v) { paintRange(v); v.addEventListener('input', e => { DRM.vol = e.target.value / 100; paintRange(e.target); if (DRM.g && ctx) DRM.g.gain.setTargetAtTime(drmLevel(), ctx.currentTime, .03); saveDrm(); }); }
+    const off = $('drmOff'); if (off) off.addEventListener('click', () => drumsOn(false));
+  }
+
   /* ---------- save as audio file ---------- */
   // Rendered in JavaScript sample by sample (not Web Audio) so long files never break
   // phase between chunks, then encoded as MP3 (lamejs, loaded only when needed) or WAV.
@@ -1512,7 +1679,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   const xMB = (min, f) => { const v = min * MB_PER_MIN[f]; return v < 10 ? v.toFixed(1) : Math.round(v); };
   function renderExport() {
     if (EXP.fmt === 'wav' && EXP.len > WAV_MAX_MIN) EXP.fmt = 'mp3';
-    const parts = ['both ears', st.noise !== 'off' ? 'your background sound' : '', MUS.buf && MUS.on ? 'your music' : ''].filter(Boolean);
+    const parts = ['both ears', st.noise !== 'off' ? 'your background sound' : '', MUS.buf && MUS.on ? 'your music' : '', DRM.on ? 'the drums' : ''].filter(Boolean);
     const list = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0];
     $('exportCard').innerHTML = `<span class="label">Save as audio file</span>
       <p class="hint" style="margin:8px 0 12px">Saves ${list} as a file you can play anywhere: in the car, on a speaker or another phone. No app needed. ${st.mode === 'bin' ? 'Saved for headphones. Switch to a Speakers mode first if you\'ll play it out loud.' : 'Saved in speaker mode, so it works out loud.'}</p>
@@ -1528,14 +1695,15 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     $('xGo').addEventListener('click', () => startExport(freePlan(EXP.len), EXP.fmt, `TwinTone L${fmt(st.L.f)} R${fmt(st.R.f)} ${EXP.len}min`));
   }
   const musPlan = () => MUS.buf && MUS.on ? { buf: MUS.buf, loop: MUS.loop, g: musLevel() } : null;
+  const drmPlan = () => DRM.buf && DRM.on ? { buf: DRM.buf, loop: true, g: drmLevel() } : null;
   function freePlan(min) {
     const dur = min * 60;
     const lay = { fl: st.L.f, fr: st.R.f, wl: st.L.w, wr: st.R.w, gl: st.L.mute ? 0 : st.L.v, gr: st.R.mute ? 0 : st.R.v };
-    return { dur, fin: 3, fout: 6, out: .9, mode: st.mode, music: musPlan(), stages: [{ start: 0, end: dur, ramp: 0, noise: st.noise, nl: st.noiseLevel, layers: [lay] }] };
+    return { dur, fin: 3, fout: 6, out: .9, mode: st.mode, music: musPlan(), drums: drmPlan(), stages: [{ start: 0, end: dur, ramp: 0, noise: st.noise, nl: st.noiseLevel, layers: [lay] }] };
   }
   function sessPlan(s) {
     const tl = timeline(s), dur = totalSec(s), lg = n => .55 / Math.sqrt(n);
-    return { dur, fin: Math.min(8, dur / 4), fout: Math.min(15, dur / 4), out: .9, mode: st.mode, music: musPlan(),
+    return { dur, fin: Math.min(8, dur / 4), fout: Math.min(15, dur / 4), out: .9, mode: st.mode, music: musPlan(), drums: drmPlan(),
       stages: tl.map(x => ({ start: x.start, end: x.end, ramp: x.ramp, noise: x.noise, nl: x.nl,
         layers: x.layers.map(l => ({ fl: l.c, fr: l.c + l.b, wl: 'sine', wr: 'sine', gl: lg(x.layers.length), gr: lg(x.layers.length) })) })) };
   }
@@ -1571,8 +1739,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     const sr = EXP_SR, N = Math.round(P.dur * sr);
     const ph = [[0, 0], [0, 0], [0, 0]], pb = [0, 0, 0], mode = P.mode || 'bin';
     const nz = [0, 1].map(() => ({ p0: 0, p1: 0, p2: 0, s0: 0, s1: 0, s2: 0, br: 0, lp1: 0, lp2: 0 }));
-    const m = P.music, mL = m && m.buf.getChannelData(0), mR = m && (m.buf.numberOfChannels > 1 ? m.buf.getChannelData(1) : mL);
-    const mLen = m ? mL.length : 0, mRate = m ? m.buf.sampleRate / sr : 1;
+    const trk = [P.music, P.drums].filter(Boolean).map(m => { const l = m.buf.getChannelData(0);
+      return { l, r: m.buf.numberOfChannels > 1 ? m.buf.getChannelData(1) : l, len: l.length, rate: m.buf.sampleRate / sr, loop: m.loop, g: m.g }; });
     let pos = 0;
     return { N, next(L, R) {
       const n = L.length;
@@ -1620,11 +1788,11 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
             }
           }
         }
-        if (m) {
+        for (const m of trk) {
           for (let i = 0; i < blk; i++) {
-            let idx = Math.floor((pos + j + i) * mRate);
-            if (idx >= mLen) { if (!m.loop) break; idx %= mLen; }
-            L[j + i] += mL[idx] * m.g; R[j + i] += mR[idx] * m.g;
+            let idx = Math.floor((pos + j + i) * m.rate);
+            if (idx >= m.len) { if (!m.loop) break; idx %= m.len; }
+            L[j + i] += m.l[idx] * m.g; R[j + i] += m.r[idx] * m.g;
           }
         }
         for (let i = 0; i < blk; i++) { L[j + i] *= e; R[j + i] *= e; }
@@ -1834,14 +2002,15 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     export: { free: 2, name: 'Save audio files', tryWord: 'saved file', desc: 'Save any setup or session as an MP3 or WAV to play anywhere.' },
     music: { free: 1, name: 'Your own music', tryWord: 'song', desc: 'Play your songs and recordings under the tones.' },
     speaker: { free: 3, name: 'Speaker modes', tryWord: 'speaker listen', desc: 'Pulse and Blend modes for the car or a room, no headphones needed.' },
-    blind: { free: 2, name: 'Blind tests', tryWord: 'blind test', desc: 'Find out whether a frequency really works for you.' }
+    blind: { free: 2, name: 'Blind tests', tryWord: 'blind test', desc: 'Find out whether a frequency really works for you.' },
+    drums: { free: 2, name: 'Drum kits', tryWord: 'drum listen', desc: 'Boom bap, palo, hand drums, shaman drum, heartbeat and temple bowls under your tones.' }
   };
   const Cap = window.Capacitor, NATIVE = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.registerPlugin);
   const Store = NATIVE ? Cap.registerPlugin('NativePurchases') : null;
   const PRO = { on: store.get('twintone.pro', false) === true, price: '$4.99', found: false, busy: false, err: '', spentThisOpen: {} };
   const tries = () => store.get('twintone.tries', {}) || {};
   const triesLeft = k => Math.max(0, PRO_FEATS[k].free - (tries()[k] || 0));
-  function setPro(v) { PRO.on = !!v; store.set('twintone.pro', PRO.on); if (sheetKind === 'pro') openPro(); }
+  function setPro(v) { PRO.on = !!v; store.set('twintone.pro', PRO.on); if (sheetKind === 'pro') openPro(); renderDrums(); }
   const owns = list => (list || []).some(x => (x.productIdentifier || x.productId) === PRODUCT);
   async function loadProduct() {
     try {
@@ -1863,11 +2032,11 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   // Speaker modes count one try per app open, so pausing and playing doesn't burn tries.
   function gate(k) {
     if (PRO.on) return true;
-    if (k === 'speaker' && PRO.spentThisOpen.speaker) return true;
+    if ((k === 'speaker' || k === 'drums') && PRO.spentThisOpen[k]) return true;
     const t = tries();
     if ((t[k] || 0) < PRO_FEATS[k].free) {
       t[k] = (t[k] || 0) + 1; store.set('twintone.tries', t);
-      if (k === 'speaker') PRO.spentThisOpen.speaker = true;
+      if (k === 'speaker' || k === 'drums') PRO.spentThisOpen[k] = true;
       return true;
     }
     openPro(k);
@@ -2035,7 +2204,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   $('sessBrowse').addEventListener('click', () => openSessions());
   $('sessCreate').addEventListener('click', () => openEditor(newDraft(), null));
   renderQuick();
-  renderMusic(); renderExport();
+  renderMusic(); renderDrums(); renderExport();
+  if (DRM.on) rebuildDrums(true);
   document.querySelectorAll('#modeSeg [data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
   applyMode();
   renderBlindCard();
