@@ -6,7 +6,7 @@ Copy these into App Store Connect → TwinTone → the 1.0 version page.
 **Subtitle:** A different tone in each ear
 **Category:** Music · secondary: Health & Fitness
 **Age rating:** 4+ (answer "None" to every content question)
-**Price:** your choice; a one-time price, no subscription
+**Price:** Free (Pro is a one-time $4.99 in-app purchase, below)
 **Support URL:** https://honestechceo.github.io/tonez/support.html
 **Privacy policy URL:** https://honestechceo.github.io/tonez/privacy.html
 **Marketing URL (optional):** https://honestechceo.github.io/tonez/
@@ -15,11 +15,11 @@ Copy these into App Store Connect → TwinTone → the 1.0 version page.
 binaural,beats,tone,generator,frequency,theta,isochronic,solfeggio,432hz,sleep,noise,meditation
 
 **Promotional text:**
-Pay once. No subscription, no ads, no account. Works offline.
+Free to use. Unlock Pro once for $4.99: no subscription, no ads, no account. Works offline.
 
 **Description:**
 
-TwinTone plays a separate tone in each ear. When the two tones are close together, you hear a slow pulse between them called a binaural beat. No subscription, no ads, no account. Works offline.
+TwinTone plays a separate tone in each ear. When the two tones are close together, you hear a slow pulse between them called a binaural beat. Free to use, with one optional Pro unlock you pay for once. No subscription, no ads, no account. Works offline.
 
 Build exactly the sound you want:
 • Set each ear from 20 to 20,000 Hz, to a hundredth of a hertz. Tap any number to type it, or nudge it up and down.
@@ -44,13 +44,34 @@ Make it yours:
 Test it yourself:
 • A blind test plays the real session or a no-beat version without telling you which. Rate how you feel before and after, and see your own results over time.
 
+TwinTone Pro (one-time purchase) unlocks your own sessions, saved audio files, your own music, speaker modes and blind tests. Each has free tries first. The tone generator, beats, popular tones, guide, presets, sleep timer and built-in sessions are always free.
+
 Headphones are needed for binaural beats. TwinTone is for relaxation and listening. It isn't a medical device.
 
 **App Privacy:** choose **Data Not Collected**.
 
 **Review notes** (App Review Information → Notes):
-TwinTone is a tone generator. All sound is made on the device with Web Audio; there are no accounts, no network calls and no in-app purchases. Background audio is used only while a tone or session is playing, so sound continues when the screen locks. To try it: tap Get started, then Play. Use headphones for the default Headphones mode, or pick Speakers · Pulse at the top to hear it on the phone speaker. Sessions → Theta Drift → Play shows the guided-session player.
+TwinTone is a tone generator. All sound is made on the device with Web Audio; there are no accounts and no network calls. One non-consumable in-app purchase, TwinTone Pro: tap the (i) button at the top right → TwinTone Pro to see it, with Restore purchase. Background audio is used only while a tone or session is playing, so sound continues when the screen locks. To try it: tap Get started, then Play. Use headphones for the default Headphones mode, or pick Speakers · Pulse at the top to hear it on the phone speaker. Sessions → Theta Drift → Play shows the guided-session player.
 
 **Screenshots:** 6.9-inch iPhone (1320 × 2868), at least 3. Take them in the app on your iPhone (side button + volume up), or ask Claude to make a set.
 
 **Words to keep out of the listing:** cure, treat, heal, therapy, ADHD, anxiety relief, insomnia treatment, improves IQ. Apple rejects health claims.
+
+## In-app purchase (create before submitting)
+
+App Store Connect → TwinTone: Binaural Beats → Monetization → In-App Purchases → **+**
+
+| Field | Value |
+|---|---|
+| Type | Non-Consumable |
+| Reference name | TwinTone Pro |
+| Product ID | com.honestech.twintone.pro |
+| Price | $4.99 |
+| Family Sharing | Turn on |
+| Display name | TwinTone Pro |
+| Description (max 45) | Your sessions, saved files, music and more |
+| Review screenshot | Upload `store/pro-review-screenshot.png` |
+| Review notes | Tap the (i) button at the top right, then TwinTone Pro, to see the purchase screen. |
+
+Then, on the version page, under **In-App Purchases and Subscriptions**, add TwinTone Pro so it's reviewed together with the app. Also make sure the **Paid Apps Agreement** is active under Business (it already is if Basic Diag Pro or the 10mm coin packs are set up).
+

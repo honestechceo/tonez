@@ -304,6 +304,14 @@ input[type=range]:disabled { opacity: .35; }
 .res-bars .bar::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--muted); }
 .verdict { display: inline-block; margin-top: 8px; font-size: 12.5px; font-weight: 800; padding: 3px 10px; border-radius: 99px; background: var(--raised); }
 .verdict.yes { color: var(--left); } .verdict.no { color: var(--right); }
+.pro-hero { text-align: center; padding: 14px 6px 16px; display: flex; flex-direction: column; gap: 6px; }
+.pro-hero b { font-family: var(--round); font-size: 26px; font-weight: 900; line-height: 1.1; }
+.pro-hero span { color: var(--muted); font-size: 14.5px; }
+.pro-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-top: 1px solid var(--line); }
+.pro-row:first-child { border-top: 0; }
+.pro-row b { display: block; }
+.pro-tick { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--raised); color: var(--left); font-weight: 800; font-size: 13px; margin-top: 1px; }
+.btn:disabled { opacity: .6; }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } * { transition: none !important; } }
 </style>
 
@@ -591,6 +599,7 @@ input[type=range]:disabled { opacity: .35; }
   }
 
   async function play() {
+    if (st.mode !== 'bin' && !gate('speaker')) return;
     if (S.sess) closePlayer();
     if (!ctx) build();
     try { if (ctx.state !== 'running') await ctx.resume(); } catch {}
@@ -817,12 +826,15 @@ input[type=range]:disabled { opacity: .35; }
         <div class="list">${[['Delta','below 4 Hz'],['Theta','4 to 8 Hz'],['Alpha','8 to 13 Hz'],['Beta','13 to 30 Hz'],['Gamma','30 to 45 Hz']].map(([a, b]) => `<div class="kv"><b>${a}</b><span>${b}</span></div>`).join('')}</div>
         <div class="label list-label">Safety</div>
         <div class="list"><p>For relaxation and listening only. Not a medical device, and not meant to diagnose, treat or prevent any condition. Keep the volume moderate. Don't use it while driving or operating machinery.</p></div>
+        <div class="label list-label">TwinTone Pro</div>
+        <div class="list"><button class="item" id="aboutPro"><span><span class="t">${PRO.on ? 'Pro is unlocked' : 'Pay once, keep it forever'}</span><span class="s">${PRO.on ? 'Thank you!' : 'Your own sessions, saved files, your music, speaker modes and blind tests'}</span></span><span class="r"><b>${PRO.on ? '✓' : esc(PRO.price)}</b></span></button></div>
         <div class="label list-label">Privacy</div>
         <div class="list"><p>TwinTone collects no data. Your presets and settings stay in this browser.</p></div>
         <div class="label list-label">Playing in the background</div>
         <div class="list"><p>On iPhone, a web page usually stops sound when the screen locks or you switch apps. Keep TwinTone open for long sessions. The App Store version will keep playing with the screen locked.</p></div>
       </div>`);
     $('sheet').querySelector('[data-close]').onclick = closeSheet;
+    $('aboutPro').onclick = () => openPro();
   }
 
   /* ---------- frequency guide ---------- */
@@ -998,6 +1010,7 @@ input[type=range]:disabled { opacity: .35; }
   const S = { ac: null, vol: null, sess: null, tl: null, t0: 0, total: 0, done: false, wake: null, raf: 0, blind: null };
 
   function startSession(sess) {
+    if (st.mode !== 'bin' && !gate('speaker')) { S.blind = null; return; }
     stopSession();
     if (st.playing) pause();
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -1230,6 +1243,7 @@ input[type=range]:disabled { opacity: .35; }
       e.preventDefault();
       const s = decodeSess($('impCode').value);
       if (!s) { $('impErr').hidden = false; $('impErr').textContent = "That code didn't work. Make sure you copied all of it, starting with TT1-."; return; }
+      if (!gate('sess')) return;
       mySess.push(s); saveSess(); openSessions(`Imported “${esc(s.name)}”.`);
     };
   }
@@ -1315,6 +1329,7 @@ input[type=range]:disabled { opacity: .35; }
   function saveDraft() {
     if (!String(draft.name).trim()) { $('edErr').hidden = false; $('edErr').textContent = 'Give your session a name.'; $('edName').focus(); return; }
     const s = normSess(draft);
+    if (draftIdx == null && !gate('sess')) return;
     if (draftIdx == null) mySess.push(s); else mySess[draftIdx] = s;
     saveSess(); openSessions(`Saved “${esc(s.name)}”.`);
   }
@@ -1395,6 +1410,7 @@ input[type=range]:disabled { opacity: .35; }
   async function loadMusic(file, restoring) {
     MUS.err = '';
     if (file.size > 120e6) { MUS.err = 'That file is too big. Pick one under 120 MB.'; renderMusic(); return; }
+    if (!restoring && !gate('music')) { renderMusic(); return; }
     MUS.loading = true; renderMusic();
     try {
       const buf = await decodeFile(file);
@@ -1620,6 +1636,7 @@ input[type=range]:disabled { opacity: .35; }
   let framed = false; try { framed = window.top !== window; } catch { framed = true; }
   async function startExport(P, kind, base) {
     if (EXP.busy) return;
+    if (!gate('export')) return;
     EXP.busy = true;
     const filename = safeName(base) + '.' + kind;
     openSheet('export', `<div class="sheet-head"><button data-xcancel>Cancel</button><h2>Making your file</h2><span style="min-width:60px"></span></div>
@@ -1712,6 +1729,7 @@ input[type=range]:disabled { opacity: .35; }
     sh.querySelectorAll('[data-bref]').forEach(b => b.onclick = () => { BL.ref = b.dataset.bref; const y = sh.scrollTop; openBlind(); $('sheet').scrollTop = y; });
     sh.querySelectorAll('[data-bgoal]').forEach(b => b.onclick = () => { BL.goal = b.dataset.bgoal; const y = sh.scrollTop; openBlind(); $('sheet').scrollTop = y; });
     sh.querySelectorAll('[data-pre]').forEach(b => b.onclick = () => {
+      if (!gate('blind')) return;
       const sess = pick(BL.ref) || BUILTIN_SESS[0], real = assign(sess.name);
       S.blind = { name: sess.name, goal: BL.goal, pre: +b.dataset.pre, real, ended: false };
       closeSheet();
@@ -1770,6 +1788,105 @@ input[type=range]:disabled { opacity: .35; }
     const c = $('blClear'); if (c) c.onclick = () => { if (armed) { TRIALS = []; saveTrials(); renderBlindCard(); closeSheet(); } else openResults(true); };
   }
 
+  /* ---------- TwinTone Pro (one-time in-app purchase) ---------- */
+  // App Store product com.honestech.twintone.pro, through @capgo/native-purchases (same as Basic Diag Pro).
+  // Free forever: the tone generator, beats, popular tones, the guide, presets, the sleep timer and built-in sessions.
+  // Pro: your own sessions, saving audio files, your music, speaker modes and the blind test, each with free tries.
+  const PRODUCT = 'com.honestech.twintone.pro';
+  const PRO_FEATS = {
+    sess: { free: 1, name: 'Build your own sessions', tryWord: 'saved session', desc: 'Make, edit and import as many sessions as you like.' },
+    export: { free: 2, name: 'Save audio files', tryWord: 'saved file', desc: 'Save any setup or session as an MP3 or WAV to play anywhere.' },
+    music: { free: 1, name: 'Your own music', tryWord: 'song', desc: 'Play your songs and recordings under the tones.' },
+    speaker: { free: 3, name: 'Speaker modes', tryWord: 'speaker listen', desc: 'Pulse and Blend modes for the car or a room, no headphones needed.' },
+    blind: { free: 2, name: 'Blind tests', tryWord: 'blind test', desc: 'Find out whether a frequency really works for you.' }
+  };
+  const Cap = window.Capacitor, NATIVE = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.registerPlugin);
+  const Store = NATIVE ? Cap.registerPlugin('NativePurchases') : null;
+  const PRO = { on: store.get('twintone.pro', false) === true, price: '$4.99', found: false, busy: false, err: '', spentThisOpen: {} };
+  const tries = () => store.get('twintone.tries', {}) || {};
+  const triesLeft = k => Math.max(0, PRO_FEATS[k].free - (tries()[k] || 0));
+  function setPro(v) { PRO.on = !!v; store.set('twintone.pro', PRO.on); if (sheetKind === 'pro') openPro(); }
+  const owns = list => (list || []).some(x => (x.productIdentifier || x.productId) === PRODUCT);
+  async function loadProduct() {
+    try {
+      const r = await Store.getProducts({ productIdentifiers: [PRODUCT], productType: 'inapp' }), p = r && r.products && r.products[0];
+      if (p) { PRO.found = true; if (p.priceString) PRO.price = p.priceString; return true; }
+      PRO.err = 'not found';
+    } catch (e) { PRO.err = String((e && (e.message || e.code)) || e).slice(0, 120); }
+    return false;
+  }
+  async function proInit() {
+    if (!NATIVE) return;
+    try {
+      const s = await Store.isBillingSupported(); if (!s || !s.isBillingSupported) return;
+      await loadProduct();
+      try { const r = await Store.getPurchases({ productType: 'inapp' }); if (owns(r && r.purchases)) setPro(true); } catch {}
+    } catch {}
+  }
+  // A feature use: true if allowed (Pro, or a free try is used up now), else shows the Pro sheet.
+  // Speaker modes count one try per app open, so pausing and playing doesn't burn tries.
+  function gate(k) {
+    if (PRO.on) return true;
+    if (k === 'speaker' && PRO.spentThisOpen.speaker) return true;
+    const t = tries();
+    if ((t[k] || 0) < PRO_FEATS[k].free) {
+      t[k] = (t[k] || 0) + 1; store.set('twintone.tries', t);
+      if (k === 'speaker') PRO.spentThisOpen.speaker = true;
+      return true;
+    }
+    openPro(k);
+    return false;
+  }
+  async function buyPro() {
+    if (!NATIVE) return { ok: false, msg: 'TwinTone Pro is part of the TwinTone iPhone app on the App Store.' };
+    if (PRO.busy) return { ok: false, msg: '' };
+    PRO.busy = true;
+    try {
+      if (!PRO.found && !(await loadProduct())) return { ok: false, msg: "The App Store isn't offering TwinTone Pro yet. Please try again in a few minutes. No charge was made." };
+      const t = await Store.purchaseProduct({ productIdentifier: PRODUCT, productType: 'inapp', quantity: 1 });
+      if (t && (t.transactionId || t.productIdentifier)) { setPro(true); return { ok: true, msg: 'Pro unlocked. Thank you!' }; }
+      return { ok: false, msg: 'Purchase not completed. No charge was made.' };
+    } catch (e) {
+      const m = String((e && (e.message || e.code)) || e);
+      if (/cancel/i.test(m)) return { ok: false, msg: 'Purchase cancelled. No charge was made.' };
+      return { ok: false, msg: "The App Store couldn't finish the purchase. No charge was made." };
+    } finally { PRO.busy = false; }
+  }
+  async function restorePro() {
+    if (!NATIVE) return { ok: false, msg: 'Restore works in the TwinTone iPhone app.' };
+    if (PRO.busy) return { ok: false, msg: '' };
+    PRO.busy = true;
+    try {
+      let err = null; try { await Store.restorePurchases(); } catch (e) { err = e; }
+      let has = false; try { const r = await Store.getPurchases({ productType: 'inapp' }); has = owns(r && r.purchases); } catch (e) { if (!err) err = e; }
+      if (has) { setPro(true); return { ok: true, msg: 'Purchase restored. Pro is unlocked.' }; }
+      return { ok: false, msg: err ? 'Could not reach the App Store. Try again.' : 'No TwinTone Pro purchase found for this Apple ID.' };
+    } finally { PRO.busy = false; }
+  }
+  function openPro(why, msg) {
+    const w = why && PRO_FEATS[why];
+    openSheet('pro', `<div class="sheet-head"><span style="min-width:60px"></span><h2>TwinTone Pro</h2><button data-close>${PRO.on ? 'Done' : 'Not now'}</button></div>
+      <div class="pro-hero">
+        <b>${PRO.on ? 'Pro is unlocked' : 'Pay once. Yours forever.'}</b>
+        <span>${PRO.on ? 'Thank you for supporting TwinTone. Everything below is yours.' : w ? `You've used your free ${w.tryWord}${w.free > 1 ? 's' : ''}. Unlock it, and everything else below, for good.` : 'No subscription, no ads. One purchase unlocks everything below, on every device with your Apple ID.'}</span>
+      </div>
+      <div class="list">${Object.entries(PRO_FEATS).map(([k, f]) => `<div class="pro-row"><span class="pro-tick">${PRO.on || !triesLeft(k) ? '✓' : triesLeft(k)}</span><span><b>${f.name}</b><span class="s">${f.desc}${PRO.on ? '' : ` ${triesLeft(k) ? `${triesLeft(k)} free ${f.tryWord}${triesLeft(k) > 1 ? 's' : ''} left.` : 'Free tries used.'}`}</span></span></div>`).join('')}</div>
+      <p class="hint" style="margin:10px 2px 0">Always free: the tone generator, beats and popular tones, the frequency guide, presets, the sleep timer and the built-in sessions.</p>
+      ${msg ? `<p class="toast">${esc(msg)}</p>` : ''}
+      ${PRO.on ? '' : `<button class="btn" id="proBuy" style="width:100%;margin-top:14px;min-height:52px;font-size:17px"${PRO.busy ? ' disabled' : ''}>${NATIVE ? `Unlock Pro · ${esc(PRO.price)}` : 'Get the iPhone app'}</button>
+      <button class="btn-sec" id="proRestore" style="width:100%;margin-top:8px;min-height:46px">Restore purchase</button>
+      <p class="hint" style="margin:10px 2px 0;text-align:center">${NATIVE ? 'One-time purchase through your Apple ID. Family Sharing included.' : 'TwinTone Pro is sold in the TwinTone iPhone app.'}</p>`}`);
+    const sh = $('sheet');
+    sh.querySelector('[data-close]').onclick = closeSheet;
+    const b = $('proBuy'), r = $('proRestore');
+    if (b) b.onclick = async () => { b.disabled = true; b.textContent = 'Opening the App Store…'; const res = await buyPro(); if (sheetKind === 'pro') openPro(why, res.msg); };
+    if (r) r.onclick = async () => { r.disabled = true; r.textContent = 'Checking…'; const res = await restorePro(); if (sheetKind === 'pro') openPro(why, res.msg); };
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !NATIVE || PRO.on) return;
+    setTimeout(async () => { try { const r = await Store.getPurchases({ productType: 'inapp' }); if (owns(r && r.purchases)) setPro(true); } catch {} }, 800);
+  });
+
   /* ---------- wire up ---------- */
   function sizeBeat() { const bi = $('beatIn'); bi.style.width = Math.max(1.4, bi.value.length * .62 + .35) + 'em'; }
   const numIn = (el, apply) => {
@@ -1790,6 +1907,7 @@ input[type=range]:disabled { opacity: .35; }
   document.querySelectorAll('#modeSeg [data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
   applyMode();
   renderBlindCard();
+  proInit();
   restoreMusic();
   $('chips').innerHTML = QUICK.map(([n, v]) => `<button class="chip" data-v="${v}" aria-pressed="false" aria-label="${n} ${v} hertz"><b>${fmt(v)}</b><small>${n}</small></button>`).join('');
   document.querySelectorAll('#chips .chip').forEach(c => c.addEventListener('click', () => setBeat(+c.dataset.v)));
