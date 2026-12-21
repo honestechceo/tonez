@@ -12,6 +12,8 @@ await rm(dest, { recursive: true, force: true });
 await mkdir(join(dest, 'vendor'), { recursive: true });
 for (const f of ['index.html', 'privacy.html', 'support.html']) await copyFile(join(root, f), join(dest, f));
 await copyFile(join(root, 'app/native.js'), join(dest, 'native.js'));
+await mkdir(join(dest, 'music'), { recursive: true });
+await copyFile(join(root, 'music/the-ember-was-never-gone.mp3'), join(dest, 'music/the-ember-was-never-gone.mp3'));
 await copyFile(join(nm, '@capacitor/core/dist/capacitor.js'), join(dest, 'capacitor.js'));
 await copyFile(join(nm, 'lamejs/lame.min.js'), join(dest, 'vendor/lame.min.js'));
 
