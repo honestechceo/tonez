@@ -1525,9 +1525,9 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     boom: { name: 'Boom bap', sub: 'Dusty 90s hip hop', bpm: 88, min: 70, max: 110, spb: 4, beats: 4, swing: .14,
       pat: { kick: ['X......x..X.....', 'X......x..X..x..'], snare: ['....X.......X...', '....X.......X..o'],
         hat: ['x.o.x.o.x.o.x.o.', 'x.o.x.o.x.o.x...'], ohat: ['................', '..............x.'] } },
-    palo: { name: 'Palo drums', sub: 'Afro-Dominican · 12/8', bpm: 100, min: 80, max: 132, spb: 3, beats: 4, human: 1,
-      pat: { mayor: ['X.....o..X..', 'X..x..o.xX..', 'X.....o..X..', 'X..x.xo..Xx.'], alca: ['X.xX.xX.xX.x'],
-        stick: ['x.x.xx.x.x.x'], maraca: ['xooxooxooxoo'] } },
+    palo: { name: 'Palo drums', sub: 'Afro-Dominican · 12/8', bpm: 144, min: 110, max: 168, spb: 3, beats: 4, human: 1,
+      pat: { mayor: ['F..X..F..X.o', 'F..X.oF..X..', 'F..X..F..X.o', 'F.xX.xF.xXxx'], alca: ['x.xX.xx.xX.x', 'x.xX.xx.xXxx'],
+        stick: ['x.x.xx.x.x.x'], maraca: ['xoxxoxxoxxox'] } },
     hand: { name: 'Hand drums', sub: 'West African style', bpm: 104, min: 84, max: 130, spb: 4, beats: 4, human: 1,
       pat: { bass: ['X......X..X.....', 'X......X..X...x.'], tone: ['..x.x.....x.x...', '..x.x.....x.x.x.'],
         slap: ['....X.......X.X.', '....X.....X.X...'], bell: ['x.x.x..x.x.x..x.'] } },
@@ -1577,8 +1577,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       snare: (t, v) => { noise(t, .3, 'bandpass', 1900, .7, v * .75, .2); tone(t, 200, 180, .05, 'triangle', v * .4, .09); },
       hat: (t, v) => noise(t, .08, 'highpass', 7500, .7, v * .32, .045, .15),
       ohat: (t, v) => noise(t, .4, 'highpass', 7000, .7, v * .3, .28, .15),
-      mayor: (t, v) => drum(t, v * .95, 72, .65, -.2),
-      alca: (t, v) => drum(t, v * .6, 185, .22, .3, v > .8),
+      mayor: (t, v) => { drum(t, v * .95, 120, .34, -.2); tone(t, 70, 52, .06, 'sine', v * .45, .3, -.2); noise(t, .06, 'bandpass', 900, 1.2, v * .35, .035, -.2); },
+      alca: (t, v) => drum(t, v * .6, 250, .16, .3, v > .8),
       stick: (t, v) => { noise(t, .05, 'bandpass', 2600, 4, v * .35, .03, .4); tone(t, 950, 900, .01, 'sine', v * .12, .03, .4); },
       maraca: (t, v) => noise(t, .1, 'highpass', 5200, .7, v * .22, .06, -.45, .012),
       bass: (t, v) => drum(t, v, 78, .35, 0),
@@ -1590,7 +1590,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       dub: (t, v) => tone(t, 80, 58, .04, 'sine', v * .75, .18),
       bowl1: (t, v) => bowl(t, v, 256), bowl2: (t, v) => bowl(t, v, 341.3)
     };
-    const VEL = { X: 1, x: .72, o: .42 };
+    const VEL = { X: 1, F: 1, x: .72, o: .42 };
     for (let b = 0; b < bars; b++) for (const [voice, rows] of Object.entries(K.pat)) {
       const row = rows[b % rows.length];
       for (let s = 0; s < row.length; s++) {
@@ -1598,6 +1598,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
         let t = b * barSec + s * step;
         if (K.swing && s % 2) t += step * K.swing;
         if (K.human) t += (Math.random() - .5) * .008;
+        if (row[s] === 'F') V[voice](Math.max(0, t - .028), .5);
         V[voice](Math.max(0, t), v * (1 - Math.random() * .12));
       }
     }
