@@ -1,3 +1,4 @@
 /* iPhone app only (added by scripts/prepare-web.mjs). */
 html.native body{-webkit-user-select:none;user-select:none}
 html.native input,html.native textarea{-webkit-user-select:text;user-select:text}
+html.native,html.native body{touch-action:manipulation;-webkit-text-size-adjust:100%}
