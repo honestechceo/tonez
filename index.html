@@ -410,7 +410,6 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   </section>
 
   <section class="card" aria-label="Your music" id="musicCard"></section>
-  <section class="card" aria-label="Drums" id="drumCard"></section>
   <section class="card" aria-label="Save as audio file" id="exportCard"></section>
 
   <p class="disclaimer">TwinTone is for relaxation and listening. It is not a medical device and makes no health claims. Don't use it while driving.</p>
@@ -1543,6 +1542,9 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     const m = store.get('twintone.drums', null) || {};
     return { kit: KITS[m.kit] ? m.kit : 'boom', vol: typeof m.vol === 'number' ? m.vol : .55, bpm: m.bpm || {}, on: !!m.on && PRO_ON0 };
   })());
+  // Drums are hidden until real recorded loops replace the synthesized kits. Set true to bring the card back.
+  const DRUMS_READY = false;
+  if (!DRUMS_READY) DRM.on = false;
   const drmLevel = () => DRM.vol * DRM.vol;
   const drmBpm = k => { const K = KITS[k || DRM.kit], b = DRM.bpm[k || DRM.kit]; return Math.min(K.max, Math.max(K.min, typeof b === 'number' ? b : K.bpm)); };
   const saveDrm = () => store.set('twintone.drums', { kit: DRM.kit, vol: DRM.vol, bpm: DRM.bpm, on: DRM.on });
@@ -2004,8 +2006,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     export: { free: 2, name: 'Save audio files', tryWord: 'saved file', desc: 'Save any setup or session as an MP3 or WAV to play anywhere.' },
     music: { free: 1, name: 'Your own music', tryWord: 'song', desc: 'Play your songs and recordings under the tones.' },
     speaker: { free: 3, name: 'Speaker modes', tryWord: 'speaker listen', desc: 'Pulse and Blend modes for the car or a room, no headphones needed.' },
-    blind: { free: 2, name: 'Blind tests', tryWord: 'blind test', desc: 'Find out whether a frequency really works for you.' },
-    drums: { free: 2, name: 'Drum kits', tryWord: 'drum listen', desc: 'Boom bap, palo, hand drums, shaman drum, heartbeat and temple bowls under your tones.' }
+    blind: { free: 2, name: 'Blind tests', tryWord: 'blind test', desc: 'Find out whether a frequency really works for you.' }
   };
   const Cap = window.Capacitor, NATIVE = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.registerPlugin);
   const Store = NATIVE ? Cap.registerPlugin('NativePurchases') : null;
@@ -2207,7 +2208,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   $('sessCreate').addEventListener('click', () => openEditor(newDraft(), null));
   renderQuick();
   renderMusic(); renderDrums(); renderExport();
-  if (DRM.on) rebuildDrums(true);
+  if (DRUMS_READY && DRM.on) rebuildDrums(true);
   document.querySelectorAll('#modeSeg [data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
   applyMode();
   renderBlindCard();
