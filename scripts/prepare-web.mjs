@@ -13,9 +13,10 @@ await mkdir(join(dest, 'vendor'), { recursive: true });
 for (const f of ['index.html', 'privacy.html', 'support.html']) await copyFile(join(root, f), join(dest, f));
 await copyFile(join(root, 'app/native.js'), join(dest, 'native.js'));
 await mkdir(join(dest, 'music'), { recursive: true });
-await copyFile(join(root, 'music/the-ember-was-never-gone.mp3'), join(dest, 'music/the-ember-was-never-gone.mp3'));
+// Audio ships as .bin: Capacitor answers .mp3 requests as media without an HTTP status, which fetch() treats as a failure.
+await copyFile(join(root, 'music/the-ember-was-never-gone.mp3'), join(dest, 'music/the-ember-was-never-gone.bin'));
 await mkdir(join(dest, 'sounds'), { recursive: true });
-for (const f of await readdir(join(root, 'sounds'))) if (f.endsWith('.mp3')) await copyFile(join(root, 'sounds', f), join(dest, 'sounds', f));
+for (const f of await readdir(join(root, 'sounds'))) if (f.endsWith('.mp3')) await copyFile(join(root, 'sounds', f), join(dest, 'sounds', f.replace(/\.mp3$/, '.bin')));
 await copyFile(join(nm, '@capacitor/core/dist/capacitor.js'), join(dest, 'capacitor.js'));
 await copyFile(join(nm, 'lamejs/lame.min.js'), join(dest, 'vendor/lame.min.js'));
 
@@ -34,6 +35,9 @@ const appCss = (await readFile(join(root, 'app/app.css'), 'utf8')).replace(/\/\*
 html = html.replace('width=device-width,initial-scale=1,viewport-fit=cover', 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover');
 if (!html.includes('user-scalable=no')) throw new Error('viewport not patched');
 html = html.replace('<head>', `<head><script>document.documentElement.classList.add('native')</script><script src="capacitor.js"></script><script src="native.js"></script><style id="app-css">${appCss}</style>`);
+{ const n = (html.match(/(['"])(sounds|music)\/[\w-]+\.mp3\1/g) || []).length;
+  if (n < 8) throw new Error('prepare-web: expected the bundled audio paths, found ' + n);
+  html = html.replace(/(['"])((?:sounds|music)\/[\w-]+)\.mp3\1/g, '$1$2.bin$1'); }
 if (/fonts\.googleapis|cdn\.jsdelivr/.test(html)) throw new Error('prepare-web: an online-only link is still in index.html');
 await writeFile(join(dest, 'index.html'), html);
 console.log('www/ ready for the iPhone app (MP3 maker bundled, share sheet added)');

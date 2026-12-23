@@ -684,11 +684,17 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     outs.forEach((o, c) => { for (let i = 0; i < N; i++) { const v = o[i] * k; const a = Math.abs(v); o[i] = a > .6 ? Math.sign(v) * (.6 + .4 * Math.tanh((a - .6) / .4)) : v; } ctxB.getChannelData(c).set(o); });
     return ctxB;
   }
+  // Bundled audio. In the iPhone app Capacitor can answer audio files without an HTTP status (status 0),
+  // so accept any response that carries data, and fall back to XMLHttpRequest if fetch refuses.
+  async function fetchAudio(url) {
+    try { const r = await fetch(url); const b = await r.blob(); if ((r.ok || r.status === 0) && b.size > 1000) return b; } catch {}
+    return await new Promise((res, rej) => { const x = new XMLHttpRequest(); x.open('GET', url); x.responseType = 'blob';
+      x.onload = () => x.response && x.response.size > 1000 ? res(x.response) : rej(new Error('empty')); x.onerror = () => rej(new Error('xhr')); x.send(); });
+  }
   // Real recordings replace the built sound where we have one (see sounds/SOURCES.md). The built sound stays as a backup.
   const AMB_FILES = { rain: 'sounds/rain.mp3', storm: 'sounds/storm.mp3', wind: 'sounds/wind.mp3', night: 'sounds/night.mp3', river: 'sounds/river.mp3', coqui: 'sounds/coqui.mp3', birds: 'sounds/birds.mp3', fire: 'sounds/fire.mp3', train: 'sounds/train.mp3', surf: 'sounds/surf.mp3' };
   async function loadAmbFile(type) {
-    const r = await fetch(AMB_FILES[type]); if (!r.ok) throw new Error('fetch');
-    const src = await decodeFile(await r.blob()), sr = src.sampleRate, F = Math.round(sr * 3), N = src.length - F;
+    const src = await decodeFile(await fetchAudio(AMB_FILES[type])), sr = src.sampleRate, F = Math.round(sr * 3), N = src.length - F;
     if (N < sr * 10) throw new Error('short');
     const out = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, sr).createBuffer(2, N, sr);
     for (let c = 0; c < 2; c++) {                                   // fold the last 3 s into the start: seamless loop
@@ -1621,8 +1627,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   async function loadSample(restoring) {
     MUS.err = ''; MUS.loading = true; renderMusic();
     try {
-      const r = await fetch(SAMPLE.url); if (!r.ok) throw new Error('fetch');
-      const buf = await decodeFile(await r.blob());
+      const buf = await decodeFile(await fetchAudio(SAMPLE.url));
       stopMusic(); MUS.buf = buf; MUS.off = 0; MUS.name = SAMPLE.title; MUS.sample = true;
       if (st.playing && MUS.on) startMusic();
       if (!restoring) idbSet('music', { sample: true }).catch(() => {});
