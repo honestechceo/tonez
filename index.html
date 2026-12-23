@@ -485,7 +485,11 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   };
 
   const WAVES = [['sine','Sine'],['triangle','Triangle'],['square','Square'],['sawtooth','Saw']];
-  const NOISE = { off: ['Off', ''], white: ['White', 'Even hiss across every frequency, like a fan.'], pink: ['Pink', 'Softer and fuller, close to steady rain.'], brown: ['Brown', 'Deep and low, like a distant waterfall or wind.'] };
+  const NOISE = { off: ['Off', ''], white: ['White', 'Even hiss across every frequency, like a fan.'], pink: ['Pink', 'Softer and fuller, close to steady rain.'], brown: ['Brown', 'Deep and low, like a distant waterfall or wind.'],
+    surf: ['Surf', 'Ocean waves rolling in and out.'], rain: ['Rain', 'Steady rain with drops close by.'],
+    storm: ['Storm', 'Heavy rain with rolling thunder and lightning cracks.'], wind: ['Wind', 'Gusts that rise and fall.'],
+    train: ['Train', 'The rumble and clickety-clack of a train ride.'], fire: ['Fire', 'A crackling fireplace.'],
+    night: ['Night', 'Crickets on a quiet night.'] };
   const QUICK = [['Delta',2.5],['Theta',4],['Theta',6],['Theta',7],['Alpha',10],['Beta',18],['Gamma',40]];
   const BUILTIN = [
     { name: 'Deep rest', left: 200, right: 202.5, noise: 'brown' },
@@ -541,15 +545,160 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     return buf;
   }
 
+  /* ---------- nature backgrounds ---------- */
+  // Built on the phone once per app open into long seamless loops (44.1 kHz), then used live, in sessions and in saved files.
+  const AMB = {
+    surf: { sec: 40 }, rain: { sec: 45 }, storm: { sec: 80 }, wind: { sec: 60 },
+    train: { sec: 44 }, fire: { sec: 40 }, night: { sec: 30 }
+  };
+  const ambBufs = {}, ambJobs = {};
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  async function makeAmb(type) {
+    const sr = EXP_SR, N = Math.round(AMB[type].sec * sr), F = sr * 2, M = N + F, TAU2 = Math.PI * 2;
+    const R = Math.random, lpA = fc => 1 - Math.exp(-TAU2 * fc / sr);
+    let normRms = 0;
+    const chans = [new Float32Array(M), new Float32Array(M)];
+    const pinkGen = () => { let a = 0, b = 0, c = 0; return () => { const w = R() * 2 - 1; a = .99765 * a + w * .099046; b = .963 * b + w * .2965164; c = .57 * c + w * 1.0526913; return (a + b + c + w * .1848) * .12; }; };
+    const brownGen = () => { let x = 0; return () => { x = (x + .02 * (R() * 2 - 1)) / 1.02; return x * 3; }; };
+    // smooth random 0..1 curve (for gusts and swells)
+    const wander = (rate, seedPh) => { const f = [rate, rate * 1.618, rate * 2.71], p = f.map(() => R() * TAU2 + (seedPh || 0)); return t => .5 + (Math.sin(TAU2 * f[0] * t + p[0]) * .5 + Math.sin(TAU2 * f[1] * t + p[1]) * .3 + Math.sin(TAU2 * f[2] * t + p[2]) * .2) * .5; };
+    const rain = (x, ch, bedLvl, rate) => {
+      const w8 = wander(.07); let hp = 0, lp = 0, e = 0, e2 = 0, pf = 0;
+      const aH = lpA(450), aL = lpA(6500), aP = lpA(1800), d = Math.exp(-1 / (sr * .0018)), d2 = Math.exp(-1 / (sr * .012));
+      const pr = rate / sr, pr2 = 4 / sr;
+      for (let i = 0; i < M; i++) {
+        const w = R() * 2 - 1; hp += aH * (w - hp); lp += aL * ((w - hp) - lp);
+        if (R() < pr) e += .35 * Math.pow(R(), 2.5);
+        if (R() < pr2) e2 += .5 * R();
+        e *= d; e2 *= d2; pf += aP * ((R() * 2 - 1) - pf);
+        x[i] += lp * bedLvl * (.85 + .3 * w8(i / sr)) + (R() * 2 - 1) * e * .8 + pf * e2 * 3;
+      }
+    };
+    if (type === 'surf') {
+      for (let ch = 0; ch < 2; ch++) {
+        const x = chans[ch], pk = pinkGen(); let l1 = 0, l2 = 0;
+        for (let i = 0; i < M; i++) {
+          const t = i / sr, s = Math.sin(TAU2 * .075 * t + ch * .4), a = lpA(850 + 350 * s);
+          l1 += a * (pk() - l1); l2 += a * (l1 - l2);
+          x[i] = l2 * 1.4 * (.55 + .35 * s + .12 * Math.sin(TAU2 * .025 * t));
+        }
+        await tick();
+      }
+    } else if (type === 'rain') {
+      for (let ch = 0; ch < 2; ch++) { rain(chans[ch], ch, .28, 1400); await tick(); }
+    } else if (type === 'storm') {
+      for (let ch = 0; ch < 2; ch++) { rain(chans[ch], ch, .3, 1800); await tick(); }
+      { let q = 0; for (let i = 0; i < M; i++) q += chans[0][i] * chans[0][i]; normRms = Math.sqrt(q / M); }  // level the rain, let thunder rise above it
+      // thunder: a lightning crack (near strikes) then rolling rumble; spread so the loop never feels repetitive
+      const strikes = []; let t = 4 + R() * 4;
+      while (t < AMB.storm.sec - 2) { strikes.push({ t, near: R() < .5, big: .6 + R() * .5, pan: R() * 1.2 - .6 }); t += 14 + R() * 12; }
+      const th = new Float32Array(M), crack = new Float32Array(M);
+      for (const s of strikes) {
+        const i0 = Math.round(s.t * sr);
+        if (s.near) for (let k = 0; k < 2; k++) {
+          const c0 = i0 + Math.round(k * .07 * sr), len = Math.round(.5 * sr); let hp = 0; const aH = lpA(1400);
+          for (let i = 0; i < len && c0 + i < M; i++) { const w = R() * 2 - 1; hp += aH * (w - hp); crack[c0 + i] += (w - hp) * Math.exp(-i / (sr * (k ? .09 : .14))) * (k ? .5 : 1) * s.big; }
+        }
+        const r0 = i0 + Math.round((s.near ? .15 : .8 + R()) * sr), dur = 5 + R() * 4, len = Math.round(dur * sr);
+        const bumps = Array.from({ length: 3 + Math.floor(R() * 4) }, (_, k) => ({ c: (k === 0 ? .4 : .3 + R() * (dur - 1.5)), w: .5 + R() * 1.6, a: (k === 0 ? 1 : .35 + R() * .6) }));
+        const br = brownGen(); let a1 = 0, a2 = 0; const aL = lpA(s.near ? 420 : 230);
+        for (let i = 0; i < len && r0 + i < M; i++) {
+          const tt = i / sr; let env = 0;
+          for (const b of bumps) { const u = (tt - b.c) / b.w; if (u > -1 && u < 1) env += b.a * (.5 + .5 * Math.cos(Math.PI * u)); }
+          env *= Math.min(1, tt / .08) * Math.exp(-tt / (dur * .9));
+          a1 += aL * (br() - a1); a2 += aL * (a1 - a2); th[r0 + i] += a2 * env * 5.5 * s.big;
+        }
+      }
+      for (let ch = 0; ch < 2; ch++) { const x = chans[ch], g = ch ? .9 : 1; for (let i = 0; i < M; i++) x[i] += th[i] * g + crack[i] * 1.7 * (ch ? .8 : 1); await tick(); }
+    } else if (type === 'wind') {
+      for (let ch = 0; ch < 2; ch++) {
+        const x = chans[ch], pk = pinkGen(), br = brownGen(), gust = wander(.035, ch * .5);
+        let z1 = 0, z2 = 0, y1 = 0, y2 = 0, q1 = 0, q2 = 0, p1 = 0, p2 = 0, b0, b2, a1, a2, c0, c2, e1, e2, lo = 0, gg = 0; const aLo = lpA(120);
+        for (let i = 0; i < M; i++) {
+          if ((i & 63) === 0) {
+            const g = gust(i / sr), fc = 220 + 650 * g, Q = 1.2 + 1.5 * g;
+            let w0 = TAU2 * fc / sr, al = Math.sin(w0) / (2 * Q), a0 = 1 + al; b0 = al / a0; b2 = -al / a0; a1 = -2 * Math.cos(w0) / a0; a2 = (1 - al) / a0;
+            w0 = TAU2 * fc * 2.3 / sr; al = Math.sin(w0) / (2 * 9); const A0 = 1 + al; c0 = al / A0; c2 = -al / A0; e1 = -2 * Math.cos(w0) / A0; e2 = (1 - al) / A0;
+            gg = g;
+          }
+          const n = pk(), y = b0 * n + b2 * z2 - a1 * y1 - a2 * y2; z2 = z1; z1 = n; y2 = y1; y1 = y;
+          const wh = c0 * n + c2 * p2 - e1 * q1 - e2 * q2; p2 = p1; p1 = n; q2 = q1; q1 = wh;
+          lo += aLo * (br() - lo);
+          const g = gg; x[i] = y * (.35 + 1.1 * g) * 1.6 + wh * Math.max(0, g - .55) * 3 + lo * (.4 + .6 * g) * .9;
+        }
+        await tick();
+      }
+    } else if (type === 'train') {
+      const P = AMB.train.sec / 40;                                         // one car every 1.1 s: da-dum ... da-dum
+      for (let ch = 0; ch < 2; ch++) {
+        const x = chans[ch], br = brownGen(), pk = pinkGen(); let l1 = 0, l2 = 0, m1 = 0; const aL = lpA(170), aM = lpA(900);
+        for (let i = 0; i < M; i++) { const t = i / sr; l1 += aL * (br() - l1); l2 += aL * (l1 - l2); m1 += aM * (pk() - m1); x[i] = l2 * 2.2 * (.85 + .15 * Math.sin(TAU2 * .3 * t)) + m1 * .35; }
+        for (let car = 0; car * P < AMB.train.sec + 2; car++) for (const off of [0, .13, .62, .75]) {
+          const c0 = Math.round((car * P + off + (R() - .5) * .004) * sr + ch * sr * .0006), v = (off === 0 || off === .62 ? 1 : .75) * (.8 + R() * .3);
+          let bp = 0, bl = 0; const aB = lpA(2600), aB2 = lpA(1200);
+          for (let i = 0; i < sr * .12 && c0 + i < M; i++) {
+            if (c0 + i < 0) continue;
+            const w = R() * 2 - 1; bp += aB * (w - bp); bl += aB2 * (bp - bl);
+            const tt = i / sr; x[c0 + i] += (bp - bl) * Math.exp(-tt / .022) * v * 1.4 + Math.sin(TAU2 * (75 - 120 * tt) * tt) * Math.exp(-tt / .05) * v * .55;
+          }
+        }
+        await tick();
+      }
+    } else if (type === 'fire') {
+      for (let ch = 0; ch < 2; ch++) {
+        const x = chans[ch], br = brownGen(), pk = pinkGen(), sw = wander(.12, ch); let l = 0, h = 0, e = 0; const aL = lpA(320), aH = lpA(2500), d = Math.exp(-1 / (sr * .004));
+        for (let i = 0; i < M; i++) {
+          l += aL * (br() - l); const p = pk(); h += aH * (p - h);
+          if (R() < 7 / sr) { e += .5 + R() * .6; if (R() < .3) for (let k = 0; k < 3; k++) x[Math.min(M - 1, i + Math.round(R() * sr * .08))] += (R() - .5) * .9; }
+          if (R() < 60 / sr) e += .08 * R();
+          e *= d;
+          x[i] += l * 1.1 * (.7 + .5 * sw(i / sr)) + (p - h) * .25 * sw(i / sr) + (R() * 2 - 1) * e;
+        }
+        await tick();
+      }
+    } else if (type === 'night') {
+      const crickets = [{ f: 4400, per: AMB.night.sec / 36, pan: -.6, off: .1 }, { f: 4850, per: AMB.night.sec / 32, pan: .5, off: .37 }, { f: 5250, per: AMB.night.sec / 40, pan: .1, off: .61 }];
+      for (let ch = 0; ch < 2; ch++) {
+        const x = chans[ch], pk = pinkGen(); let l = 0; const aL = lpA(900);
+        for (let i = 0; i < M; i++) { l += aL * (pk() - l); x[i] = l * .5; }
+        for (const c of crickets) {
+          const g = ch ? (1 + c.pan) / 2 : (1 - c.pan) / 2;
+          for (let k = 0; (c.off + k) * c.per < AMB.night.sec + 2; k++) {
+            const t0 = (c.off + k) * c.per, pulses = 3 + (k % 3 === 0 ? 1 : 0);
+            for (let p = 0; p < pulses; p++) {
+              const s0 = Math.round((t0 + p * .034) * sr), len = Math.round(.02 * sr);
+              for (let i = 0; i < len && s0 + i < M; i++) x[s0 + i] += Math.sin(TAU2 * c.f * (s0 + i) / sr) * Math.sin(Math.PI * i / len) * .16 * g;
+            }
+          }
+        }
+        await tick();
+      }
+    }
+    // seamless loop: crossfade the extra tail into the start, then even out loudness
+    const ctxB = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, sr).createBuffer(2, N, sr);
+    let ss = 0;
+    const outs = chans.map(x => { const o = new Float32Array(N); for (let i = 0; i < N; i++) { if (i < F) { const u = i / F; o[i] = x[i] * Math.sqrt(u) + x[N + i] * Math.sqrt(1 - u); } else o[i] = x[i]; ss += o[i] * o[i]; } return o; });
+    const k = normRms ? .15 / normRms : .17 / Math.max(1e-6, Math.sqrt(ss / (2 * N)));
+    outs.forEach((o, c) => { for (let i = 0; i < N; i++) { const v = o[i] * k; const a = Math.abs(v); o[i] = a > .6 ? Math.sign(v) * (.6 + .4 * Math.tanh((a - .6) / .4)) : v; } ctxB.getChannelData(c).set(o); });
+    return ctxB;
+  }
+  function getAmb(type) {
+    if (ambBufs[type]) return Promise.resolve(ambBufs[type]);
+    return ambJobs[type] = ambJobs[type] || makeAmb(type).then(b => (ambBufs[type] = b));
+  }
+
   function startNoise() {
     if (!ctx) return;
     if (noiseSrc) { const old = noiseSrc; noiseSrc = null; try { old.stop(ctx.currentTime + .1); } catch {} }
     if (st.noise === 'off') { set(noiseGain.gain, 0); return; }
-    noiseBufs[st.noise] = noiseBufs[st.noise] || makeNoise(st.noise);
-    noiseSrc = ctx.createBufferSource();
-    noiseSrc.buffer = noiseBufs[st.noise]; noiseSrc.loop = true;
-    noiseSrc.connect(noiseGain); noiseSrc.start();
-    set(noiseGain.gain, st.noiseLevel);
+    const want = st.noise, go = buf => {
+      if (!ctx || st.noise !== want || noiseSrc) return;
+      noiseSrc = ctx.createBufferSource(); noiseSrc.buffer = buf; noiseSrc.loop = true;
+      noiseSrc.connect(noiseGain); noiseSrc.start(); set(noiseGain.gain, st.noiseLevel);
+    };
+    if (AMB[want]) { $('noiseBlurb').textContent = 'Building the sound…'; getAmb(want).then(b => { go(b); if (st.noise === want) $('noiseBlurb').textContent = NOISE[want][1]; }).catch(() => {}); return; }
+    noiseBufs[want] = noiseBufs[want] || makeNoise(want);
+    go(noiseBufs[want]);
   }
 
   function build() {
@@ -941,7 +1090,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   }
 
   /* ---------- sessions: data ---------- */
-  const SESS_NOISE = { off: 'Off', white: 'White noise', pink: 'Pink noise', brown: 'Brown noise', surf: 'Ocean surf' };
+  const SESS_NOISE = { off: 'Off', white: 'White noise', pink: 'Pink noise', brown: 'Brown noise', surf: 'Ocean surf', rain: 'Rain', storm: 'Thunderstorm', wind: 'Wind', train: 'Train', fire: 'Fire', night: 'Night crickets' };
   const LAYER_COLORS = ['#3cc4cb', '#f0765b', '#b59cff'];
   const MAXL = 3;
   const BUILTIN_SESS = [
@@ -1093,8 +1242,13 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
 
     [...new Set(tl.map(x => x.noise).filter(n => n !== 'off'))].forEach(type => {
       const g = ac.createGain(); g.gain.value = 0; g.connect(env);
-      const src = ac.createBufferSource(); src.buffer = makeNoise(type === 'surf' ? 'pink' : type, ac); src.loop = true;
-      if (type === 'surf') {
+      const src = ac.createBufferSource(); src.loop = true;
+      const built = type !== 'surf' && AMB[type];
+      if (!built) src.buffer = makeNoise(type === 'surf' ? 'pink' : type, ac);
+      if (built) {
+        src.connect(g);
+        getAmb(type).then(b => { if (S.ac !== ac) return; src.buffer = b; try { src.start(Math.max(T0, ac.currentTime + .05)); src.stop(END + .3); } catch {} }).catch(() => {});
+      } else if (type === 'surf') {
         // Pink noise, low-passed, swelling like waves on two slow cycles.
         const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 850;
         const m = ac.createGain(); m.gain.value = .55;
@@ -1110,7 +1264,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
         const prev = i && tl[i - 1].noise === type ? tl[i - 1].nl : 0, tgt = x.noise === type ? x.nl : 0;
         g.gain.setValueAtTime(prev, Ti); g.gain.linearRampToValueAtTime(tgt, Math.min(Te, END));
       });
-      src.start(T0); src.stop(END + .3);
+      if (!built) { src.start(T0); src.stop(END + .3); }
     });
     if (MUS.buf && MUS.on) {
       const mg = ac.createGain(); mg.gain.value = musLevel(); mg.connect(env);
@@ -1710,7 +1864,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
         layers: x.layers.map(l => ({ fl: l.c, fr: l.c + l.b, wl: 'sine', wr: 'sine', gl: lg(x.layers.length), gr: lg(x.layers.length) })) })) };
   }
   // Same blend rules as the live session scheduler: shared tone layers glide, new ones fade in, dropped ones fade out.
-  const NTYPES = ['white', 'pink', 'brown', 'surf'];
+  const NTYPES = ['white', 'pink', 'brown', 'surf', 'rain', 'storm', 'wind', 'train', 'fire', 'night'];
+  const BUILT = ['rain', 'storm', 'wind', 'train', 'fire', 'night'];
   function ctrlAt(P, t) {
     const S_ = P.stages; let i = S_.findIndex(x => t < x.end); if (i < 0) i = S_.length - 1;
     const x = S_[i], p = i ? S_[i - 1] : null;
@@ -1741,6 +1896,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     const sr = EXP_SR, N = Math.round(P.dur * sr);
     const ph = [[0, 0], [0, 0], [0, 0]], pb = [0, 0, 0], mode = P.mode || 'bin';
     const nz = [0, 1].map(() => ({ p0: 0, p1: 0, p2: 0, s0: 0, s1: 0, s2: 0, br: 0, lp1: 0, lp2: 0 }));
+    const amb = BUILT.filter(k => P.amb && P.amb[k]).map(k => ({ k, l: P.amb[k].getChannelData(0), r: P.amb[k].getChannelData(1), len: P.amb[k].length }));
     const trk = [P.music, P.drums].filter(Boolean).map(m => { const l = m.buf.getChannelData(0);
       return { l, r: m.buf.numberOfChannels > 1 ? m.buf.getChannelData(1) : l, len: l.length, rate: m.buf.sampleRate / sr, loop: m.loop, g: m.g }; });
     let pos = 0;
@@ -1789,6 +1945,10 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
               O[j + i] += v;
             }
           }
+        }
+        for (const a of amb) {
+          const g = c.noise[a.k]; if (!(g > 0)) continue;
+          for (let i = 0; i < blk; i++) { const idx = (pos + j + i) % a.len; L[j + i] += a.l[idx] * g; R[j + i] += a.r[idx] * g; }
         }
         for (const m of trk) {
           for (let i = 0; i < blk; i++) {
@@ -1852,6 +2012,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     $('sheet').querySelector('[data-xcancel]').onclick = closeSheet;
     let blob = null, err = '';
     try {
+      P.amb = {};
+      for (const k of new Set(P.stages.map(x => x.noise))) if (BUILT.includes(k)) P.amb[k] = await getAmb(k);
       blob = await renderFile(P, kind, p => { const v = Math.round(p * 100); const a = $('xPct'), b = $('xBar'); if (a) a.textContent = v + '%'; if (b) b.style.width = v + '%'; });
     } catch (e) {
       if (e && e.message === 'lame') err = kind === 'mp3' && P.dur <= WAV_MAX_MIN * 60 ? "The MP3 maker didn't load. Check your connection, or choose WAV." : "The MP3 maker didn't load. Check your connection and try again.";
