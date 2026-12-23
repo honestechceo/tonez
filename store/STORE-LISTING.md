@@ -39,7 +39,7 @@ Sessions:
 Make it yours:
 • Play your own music or recordings under the tones, or try the free sample song.
 • Save any session or setup as an MP3 or WAV file to play anywhere.
-• Background sounds: ocean surf, rain, thunderstorm, wind, train, crackling fire, night crickets, and white, pink or brown noise.
+• Background sounds, many of them real recordings: rain, thunderstorm, wind, river, coquí frogs, birdsong, night crickets, ocean surf, train, crackling fire, and white, pink or brown noise.
 • Sleep timer with a gentle fade-out, and saved presets.
 • A live galaxy background with shooting stars (you can turn it off).
 

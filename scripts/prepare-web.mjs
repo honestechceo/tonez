@@ -4,7 +4,7 @@
 //  - the web font link is dropped (the iPhone's own rounded font is used)
 //  - native.js adds the share sheet for saved audio files
 // Usage: node scripts/prepare-web.mjs   (run after `npm install`)
-import { mkdir, copyFile, rm, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, copyFile, rm, readFile, writeFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const root = process.cwd(), dest = join(root, 'www'), nm = join(root, 'node_modules');
@@ -15,7 +15,7 @@ await copyFile(join(root, 'app/native.js'), join(dest, 'native.js'));
 await mkdir(join(dest, 'music'), { recursive: true });
 await copyFile(join(root, 'music/the-ember-was-never-gone.mp3'), join(dest, 'music/the-ember-was-never-gone.mp3'));
 await mkdir(join(dest, 'sounds'), { recursive: true });
-await copyFile(join(root, 'sounds/rain.mp3'), join(dest, 'sounds/rain.mp3'));
+for (const f of await readdir(join(root, 'sounds'))) if (f.endsWith('.mp3')) await copyFile(join(root, 'sounds', f), join(dest, 'sounds', f));
 await copyFile(join(nm, '@capacitor/core/dist/capacitor.js'), join(dest, 'capacitor.js'));
 await copyFile(join(nm, 'lamejs/lame.min.js'), join(dest, 'vendor/lame.min.js'));
 

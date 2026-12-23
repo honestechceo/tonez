@@ -487,9 +487,10 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   const WAVES = [['sine','Sine'],['triangle','Triangle'],['square','Square'],['sawtooth','Saw']];
   const NOISE = { off: ['Off', ''], white: ['White', 'Even hiss across every frequency, like a fan.'], pink: ['Pink', 'Softer and fuller, close to steady rain.'], brown: ['Brown', 'Deep and low, like a distant waterfall or wind.'],
     surf: ['Surf', 'Ocean waves rolling in and out.'], rain: ['Rain', 'A real recording of steady rain.'],
-    storm: ['Storm', 'Heavy rain with rolling thunder and lightning cracks.'], wind: ['Wind', 'Gusts that rise and fall.'],
+    storm: ['Storm', 'Real rain with rolling thunder.'], wind: ['Wind', 'Real wind, gusting and easing off.'],
+    river: ['River', 'A flowing river.'], coqui: ['Coquí', 'The coquí frogs of Puerto Rico singing at night.'], birds: ['Birds', 'Morning birdsong.'],
     train: ['Train', 'The rumble and clickety-clack of a train ride.'], fire: ['Fire', 'A crackling fireplace.'],
-    night: ['Night', 'Crickets on a quiet night.'] };
+    night: ['Night', 'Real crickets on a quiet night.'] };
   const QUICK = [['Delta',2.5],['Theta',4],['Theta',6],['Theta',7],['Alpha',10],['Beta',18],['Gamma',40]];
   const BUILTIN = [
     { name: 'Deep rest', left: 200, right: 202.5, noise: 'brown' },
@@ -549,7 +550,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   // Built on the phone once per app open into long seamless loops (44.1 kHz), then used live, in sessions and in saved files.
   const AMB = {
     surf: { sec: 40 }, rain: { sec: 45 }, storm: { sec: 80 }, wind: { sec: 60 },
-    train: { sec: 44 }, fire: { sec: 40 }, night: { sec: 30 }
+    train: { sec: 44 }, fire: { sec: 40 }, night: { sec: 30 },
+    river: { sec: 20 }, coqui: { sec: 20 }, birds: { sec: 20 }        // recording only (silent if the file can't load)
   };
   const ambBufs = {}, ambJobs = {};
   const tick = () => new Promise(r => setTimeout(r, 0));
@@ -683,7 +685,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     return ctxB;
   }
   // Real recordings replace the built sound where we have one (see sounds/SOURCES.md). The built sound stays as a backup.
-  const AMB_FILES = { rain: 'sounds/rain.mp3' };
+  const AMB_FILES = { rain: 'sounds/rain.mp3', storm: 'sounds/storm.mp3', wind: 'sounds/wind.mp3', night: 'sounds/night.mp3', river: 'sounds/river.mp3', coqui: 'sounds/coqui.mp3', birds: 'sounds/birds.mp3' };
   async function loadAmbFile(type) {
     const r = await fetch(AMB_FILES[type]); if (!r.ok) throw new Error('fetch');
     const src = await decodeFile(await r.blob()), sr = src.sampleRate, F = Math.round(sr * 3), N = src.length - F;
@@ -1104,7 +1106,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   }
 
   /* ---------- sessions: data ---------- */
-  const SESS_NOISE = { off: 'Off', white: 'White noise', pink: 'Pink noise', brown: 'Brown noise', surf: 'Ocean surf', rain: 'Rain', storm: 'Thunderstorm', wind: 'Wind', train: 'Train', fire: 'Fire', night: 'Night crickets' };
+  const SESS_NOISE = { off: 'Off', white: 'White noise', pink: 'Pink noise', brown: 'Brown noise', surf: 'Ocean surf', rain: 'Rain', storm: 'Thunderstorm', wind: 'Wind', train: 'Train', fire: 'Fire', night: 'Night crickets', river: 'River', coqui: 'Coquí frogs', birds: 'Birds' };
   const LAYER_COLORS = ['#3cc4cb', '#f0765b', '#b59cff'];
   const MAXL = 3;
   const BUILTIN_SESS = [
@@ -1878,8 +1880,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
         layers: x.layers.map(l => ({ fl: l.c, fr: l.c + l.b, wl: 'sine', wr: 'sine', gl: lg(x.layers.length), gr: lg(x.layers.length) })) })) };
   }
   // Same blend rules as the live session scheduler: shared tone layers glide, new ones fade in, dropped ones fade out.
-  const NTYPES = ['white', 'pink', 'brown', 'surf', 'rain', 'storm', 'wind', 'train', 'fire', 'night'];
-  const BUILT = ['rain', 'storm', 'wind', 'train', 'fire', 'night'];
+  const NTYPES = ['white', 'pink', 'brown', 'surf', 'rain', 'storm', 'wind', 'train', 'fire', 'night', 'river', 'coqui', 'birds'];
+  const BUILT = ['rain', 'storm', 'wind', 'train', 'fire', 'night', 'river', 'coqui', 'birds'];
   function ctrlAt(P, t) {
     const S_ = P.stages; let i = S_.findIndex(x => t < x.end); if (i < 0) i = S_.length - 1;
     const x = S_[i], p = i ? S_[i - 1] : null;
