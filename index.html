@@ -489,7 +489,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     surf: ['Surf', 'Ocean waves rolling in and out.'], rain: ['Rain', 'A real recording of steady rain.'],
     storm: ['Storm', 'Real rain with rolling thunder.'], wind: ['Wind', 'Real wind, gusting and easing off.'],
     river: ['River', 'A flowing river.'], coqui: ['Coquí', 'The coquí frogs of Puerto Rico singing at night.'], birds: ['Birds', 'Morning birdsong.'],
-    train: ['Train', 'The rumble and clickety-clack of a train ride.'], fire: ['Fire', 'A crackling fireplace.'],
+    train: ['Train', 'A real ride inside an old train, clickety-clack.'], fire: ['Fire', 'A real crackling fire.'],
     night: ['Night', 'Real crickets on a quiet night.'] };
   const QUICK = [['Delta',2.5],['Theta',4],['Theta',6],['Theta',7],['Alpha',10],['Beta',18],['Gamma',40]];
   const BUILTIN = [
@@ -685,7 +685,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     return ctxB;
   }
   // Real recordings replace the built sound where we have one (see sounds/SOURCES.md). The built sound stays as a backup.
-  const AMB_FILES = { rain: 'sounds/rain.mp3', storm: 'sounds/storm.mp3', wind: 'sounds/wind.mp3', night: 'sounds/night.mp3', river: 'sounds/river.mp3', coqui: 'sounds/coqui.mp3', birds: 'sounds/birds.mp3' };
+  const AMB_FILES = { rain: 'sounds/rain.mp3', storm: 'sounds/storm.mp3', wind: 'sounds/wind.mp3', night: 'sounds/night.mp3', river: 'sounds/river.mp3', coqui: 'sounds/coqui.mp3', birds: 'sounds/birds.mp3', fire: 'sounds/fire.mp3', train: 'sounds/train.mp3' };
   async function loadAmbFile(type) {
     const r = await fetch(AMB_FILES[type]); if (!r.ok) throw new Error('fetch');
     const src = await decodeFile(await r.blob()), sr = src.sampleRate, F = Math.round(sr * 3), N = src.length - F;
