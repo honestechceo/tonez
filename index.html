@@ -694,7 +694,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   // Real recordings replace the built sound where we have one (see sounds/SOURCES.md). The built sound stays as a backup.
   const AMB_FILES = { rain: 'sounds/rain.mp3', storm: 'sounds/storm.mp3', wind: 'sounds/wind.mp3', night: 'sounds/night.mp3', river: 'sounds/river.mp3', coqui: 'sounds/coqui.mp3', birds: 'sounds/birds.mp3', fire: 'sounds/fire.mp3', train: 'sounds/train.mp3', surf: 'sounds/surf.mp3' };
   async function loadAmbFile(type) {
-    const src = await decodeFile(await fetchAudio(AMB_FILES[type])), sr = src.sampleRate, F = Math.round(sr * 3), N = src.length - F;
+    const src = await decodeFile(REMOTE[type] ? await loadRemote(type) : await fetchAudio(AMB_FILES[type])), sr = src.sampleRate, F = Math.round(sr * 3), N = src.length - F;
     if (N < sr * 10) throw new Error('short');
     const out = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, sr).createBuffer(2, N, sr);
     for (let c = 0; c < 2; c++) {                                   // fold the last 3 s into the start: seamless loop
@@ -709,8 +709,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     while (ambOrder.length > 3) { const k = ambOrder.shift(); delete ambBufs[k]; delete ambJobs[k]; }
     if (ambBufs[type]) return Promise.resolve(ambBufs[type]);
     if (ambJobs[type]) return ambJobs[type];
-    const job = AMB_FILES[type] ? loadAmbFile(type).catch(() => makeAmb(type)) : makeAmb(type);
-    return ambJobs[type] = job.then(b => { if (ambOrder.includes(type)) ambBufs[type] = b; delete ambJobs[type]; return b; });
+    const job = REMOTE[type] ? loadAmbFile(type) : AMB_FILES[type] ? loadAmbFile(type).catch(() => makeAmb(type)) : makeAmb(type);
+    return ambJobs[type] = job.then(b => { if (ambOrder.includes(type)) ambBufs[type] = b; delete ambJobs[type]; return b; }, e => { delete ambJobs[type]; throw e; });
   }
 
   function startNoise() {
@@ -722,7 +722,12 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       noiseSrc = ctx.createBufferSource(); noiseSrc.buffer = buf; noiseSrc.loop = true;
       noiseSrc.connect(noiseGain); noiseSrc.start(); set(noiseGain.gain, st.noiseLevel);
     };
-    if (AMB[want]) { $('noiseBlurb').textContent = 'Building the sound…'; getAmb(want).then(b => { go(b); if (st.noise === want) $('noiseBlurb').textContent = NOISE[want][1]; }).catch(() => {}); return; }
+    if (isAmbType(want)) {
+      $('noiseBlurb').textContent = REMOTE[want] ? 'Getting the sound…' : 'Building the sound…';
+      getAmb(want).then(b => { go(b); if (st.noise === want) $('noiseBlurb').textContent = NOISE[want][1]; })
+        .catch(() => { if (st.noise === want) $('noiseBlurb').textContent = "This sound couldn't download. Check your connection, then tap it again."; });
+      return;
+    }
     noiseBufs[want] = noiseBufs[want] || makeNoise(want);
     go(noiseBufs[want]);
   }
@@ -844,9 +849,11 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     persist();
   }
   function setNoise(n) {
-    st.noise = n; startNoise();
+    if (!NOISE[n]) n = 'off';
+    st.noise = n;
     document.querySelectorAll('#noiseSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.n === n));
     $('noiseExtra').hidden = n === 'off'; $('noiseBlurb').textContent = NOISE[n][1];
+    startNoise();
     if (document.getElementById('exportCard') && document.getElementById('exportCard').children.length) renderExport();
     persist();
   }
@@ -1269,7 +1276,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     [...new Set(tl.map(x => x.noise).filter(n => n !== 'off'))].forEach(type => {
       const g = ac.createGain(); g.gain.value = 0; g.connect(env);
       const src = ac.createBufferSource(); src.loop = true;
-      const built = AMB[type] && (type !== 'surf' || AMB_FILES.surf);
+      const built = REMOTE[type] || (AMB[type] && (type !== 'surf' || AMB_FILES.surf));
       if (!built) src.buffer = makeNoise(type === 'surf' ? 'pink' : type, ac);
       if (built) {
         src.connect(g);
@@ -1891,6 +1898,48 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   // Same blend rules as the live session scheduler: shared tone layers glide, new ones fade in, dropped ones fade out.
   const NTYPES = ['white', 'pink', 'brown', 'surf', 'rain', 'storm', 'wind', 'train', 'fire', 'night', 'river', 'coqui', 'birds'];
   const BUILT = ['surf', 'rain', 'storm', 'wind', 'train', 'fire', 'night', 'river', 'coqui', 'birds'];
+
+  /* ---------- downloadable sounds ---------- */
+  // New background sounds can be added without an app update: list them in sounds/catalog.json on the website
+  // (honestechceo.github.io/tonez). Each one downloads the first time it's picked and is then kept on the phone.
+  const SND_BASE = 'https://honestechceo.github.io/tonez/', CAT_KEY = 'twintone.catalog';
+  const REMOTE = {};
+  function addRemote(list) {
+    let added = 0;
+    (Array.isArray(list) ? list : []).slice(0, 40).forEach(x => {
+      if (!x || typeof x.id !== 'string' || !/^x-[a-z0-9-]{1,30}$/.test(x.id) || typeof x.url !== 'string' || typeof x.name !== 'string') return;
+      let url; try { url = new URL(x.url, SND_BASE).href; } catch { return; }
+      if (!/^https:\/\//.test(url)) return;
+      if (!REMOTE[x.id]) added++;
+      REMOTE[x.id] = { url, v: Number(x.v) || 1 };
+      NOISE[x.id] = [x.name.slice(0, 14), String(x.blurb || '').slice(0, 140)];
+      SESS_NOISE[x.id] = String(x.session || x.name).slice(0, 24);
+      if (!NTYPES.includes(x.id)) NTYPES.push(x.id);
+      if (!BUILT.includes(x.id)) BUILT.push(x.id);
+    });
+    return added;
+  }
+  addRemote((store.get(CAT_KEY, null) || {}).sounds);              // last known list, so it works offline
+  async function refreshCatalog() {
+    try {
+      const ctl = window.AbortController ? new AbortController() : null; if (ctl) setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch(SND_BASE + 'sounds/catalog.json?h=' + Math.floor(Date.now() / 36e5), ctl ? { signal: ctl.signal, cache: 'no-store' } : { cache: 'no-store' });
+      if (!r.ok) return;
+      const c = await r.json(); if (!c || !Array.isArray(c.sounds)) return;
+      store.set(CAT_KEY, { sounds: c.sounds.slice(0, 40) });
+      if (addRemote(c.sounds)) renderNoiseSeg();
+    } catch {}
+  }
+  async function loadRemote(type) {
+    const R = REMOTE[type], key = 'snd:' + type + ':' + R.v;
+    let blob = null; try { blob = await idbGet(key); } catch {}
+    if (blob && blob.size > 1000) return blob;
+    const r = await fetch(R.url, { cache: 'no-store' }); if (!r.ok) throw new Error('net');
+    blob = await r.blob(); if (blob.size < 1000) throw new Error('empty');
+    try { await idbSet(key, blob); } catch {}
+    return blob;
+  }
+  const isAmbType = k => !!(AMB[k] || REMOTE[k]);
   function ctrlAt(P, t) {
     const S_ = P.stages; let i = S_.findIndex(x => t < x.end); if (i < 0) i = S_.length - 1;
     const x = S_[i], p = i ? S_[i - 1] : null;
@@ -2027,7 +2076,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   let framed = false; try { framed = window.top !== window; } catch { framed = true; }
   async function startExport(P, kind, base) {
     if (EXP.busy) return;
-    if (P.stages.some(x => AMB_FILES[x.noise]) && P.stages.every(x => x.layers.every(l => !(l.gl > 0) && !(l.gr > 0)))) {
+    if (P.stages.some(x => AMB_FILES[x.noise] || REMOTE[x.noise]) && P.stages.every(x => x.layers.every(l => !(l.gl > 0) && !(l.gr > 0)))) {
       openSheet('export-err', `<div class="sheet-head"><span style="min-width:60px"></span><h2>Turn up a tone first</h2><button data-close>Done</button></div><p class="hint" style="font-size:15px">Saved files need at least one ear's tone playing. Turn up the left or right ear, then save again.</p>`);
       $('sheet').querySelector('[data-close]').onclick = closeSheet; return;
     }
@@ -2409,8 +2458,12 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   document.querySelectorAll('#chips .chip').forEach(c => c.addEventListener('click', () => setBeat(+c.dataset.v)));
   $('beatSlider').addEventListener('input', e => setBeat(+e.target.value));
   $('carrier').addEventListener('input', e => setCarrier(Math.round(CMIN * Math.pow(CMAX / CMIN, e.target.value / 1000))));
-  $('noiseSeg').innerHTML = Object.entries(NOISE).map(([k, [l]]) => `<button data-n="${k}" aria-pressed="false">${l}</button>`).join('');
-  document.querySelectorAll('#noiseSeg button').forEach(b => b.addEventListener('click', () => setNoise(b.dataset.n)));
+  function renderNoiseSeg() {
+    $('noiseSeg').innerHTML = Object.entries(NOISE).map(([k, [l]]) => `<button data-n="${k}" aria-pressed="${k === st.noise}">${esc(l)}</button>`).join('');
+    document.querySelectorAll('#noiseSeg button').forEach(b => b.addEventListener('click', () => setNoise(b.dataset.n)));
+  }
+  renderNoiseSeg();
+  setTimeout(refreshCatalog, 1500);
   $('noiseLevel').value = Math.round(st.noiseLevel * 100); paintRange($('noiseLevel'));
   $('noiseLevel').addEventListener('input', e => { st.noiseLevel = e.target.value / 100; paintRange(e.target); if (noiseGain && st.noise !== 'off') set(noiseGain.gain, st.noiseLevel); persist(); });
   $('master').value = Math.round(st.master * 100); paintRange($('master'));
