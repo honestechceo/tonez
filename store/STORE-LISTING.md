@@ -32,13 +32,14 @@ No headphones? No problem:
 • Speakers · Blend plays monaural beats through any speaker.
 
 Sessions:
-• Timed programs that glide between stages, with up to three tone layers and ocean surf, pink, brown or white noise.
+• Timed programs that glide between stages, with up to three tone layers and a background sound.
 • Build your own and share them with a simple code.
 • Four built-in sessions, including a 40-minute theta journey.
 
 Make it yours:
 • Play your own music or recordings under the tones, or try the free sample song.
 • Save any session or setup as an MP3 or WAV file to play anywhere.
+• Background sounds: ocean surf, rain, thunderstorm, wind, train, crackling fire, night crickets, and white, pink or brown noise.
 • Sleep timer with a gentle fade-out, and saved presets.
 • A live galaxy background with shooting stars (you can turn it off).
 
