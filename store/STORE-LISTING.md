@@ -50,10 +50,13 @@ Drum kits:
 Bells:
 • A church bell, temple bell, singing bowl or chime that rings under your tones. Tune it to your own tone or to 432, 528 or 963 Hz, choose how often it rings, and add church echo.
 
+Cymatics:
+• Watch the sand pattern your tone would shake onto a vibrating plate, round or square. Change the frequency and the sand moves into a new shape. Free for 3 days, then part of Pro.
+
 Test it yourself:
 • A blind test plays the real session or a no-beat version without telling you which. Rate how you feel before and after, and see your own results over time.
 
-TwinTone Pro (one-time purchase) unlocks your own sessions, saved audio files, your own music, drum kits, bells, speaker modes and blind tests. Each has free tries first. The tone generator, beats, popular tones, guide, presets, sleep timer and built-in sessions are always free.
+TwinTone Pro (one-time purchase) unlocks your own sessions, saved audio files, your own music, drum kits, bells, cymatics, speaker modes and blind tests. Each has free tries first. The tone generator, beats, popular tones, guide, presets, sleep timer and built-in sessions are always free.
 
 Headphones are needed for binaural beats. TwinTone is for relaxation and listening. It isn't a medical device.
 
