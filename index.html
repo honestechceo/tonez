@@ -276,6 +276,10 @@ input[type=range]:disabled { opacity: .35; }
 .kits button b { font-size: 15px; }
 .kits button span { font-size: 12px; color: var(--muted); font-weight: 600; line-height: 1.25; }
 .kits button[aria-pressed="true"] { border-color: var(--right); background: rgba(240,118,91,.14); }
+.arrange-btn { width: 100%; min-height: 46px; margin: 4px 0 14px; }
+.lay-row { gap: 6px; align-items: center; }
+.lay-mv { width: 40px; height: 36px; border-radius: 10px; background: var(--raised); font-size: 17px; font-weight: 700; }
+.lay-mv:disabled { opacity: .3; }
 .cym-wrap { position: relative; display: flex; justify-content: center; }
 #cymCanvas { width: 100%; max-width: 520px; aspect-ratio: 1; display: block; }
 .cym-lock { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 24px; background: rgba(10,14,20,.72); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); border-radius: 14px; }
@@ -422,6 +426,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   <section class="card" aria-label="Drums" id="drumCard"></section>
   <section class="card" aria-label="Save as audio file" id="exportCard"></section>
 
+  <button class="btn-sec arrange-btn" id="arrangeBottom">Arrange sections</button>
   <p class="disclaimer">TwinTone is for relaxation and listening. It is not a medical device and makes no health claims. Don't use it while driving.</p>
 </div>
 
@@ -1046,7 +1051,9 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
         <div class="label list-label">TwinTone Pro</div>
         <div class="list"><button class="item" id="aboutPro"><span><span class="t">${PRO.on ? 'Pro is unlocked' : 'Pay once, keep it forever'}</span><span class="s">${PRO.on ? 'Thank you!' : 'Your own sessions, saved files, your music, speaker modes and blind tests'}</span></span><span class="r"><b>${PRO.on ? '✓' : esc(PRO.price)}</b></span></button></div>
         <div class="label list-label">Look</div>
-        <div class="list"><div class="item"><span><span class="t">Galaxy background</span><span class="s">Stars and shooting stars behind the controls. Turn off to save battery.</span></span><button class="switch" id="galaxySw" role="switch" aria-checked="${SKY.on}" aria-label="Galaxy background"></button></div></div>
+        <div class="list"><div class="item" style="display:block"><span class="t">Background</span><span class="s">Galaxy: stars and shooting stars. Warp: stars rushing past, pulsing with your beat. Off saves battery.</span>
+          <div class="seg seg3" id="skySeg" style="margin-top:8px">${[['off', 'Off'], ['galaxy', 'Galaxy'], ['warp', 'Warp']].map(([k, l]) => `<button data-v="${k}" aria-pressed="${(SKY.on ? SKY.style : 'off') === k}">${l}</button>`).join('')}</div></div>
+        <div class="item"><span><span class="t">Arrange sections</span><span class="s">Move cards up or down, and hide the ones you don't use.</span></span><button class="btn-sec" id="arrangeOpen" style="margin-left:auto;min-height:38px;padding:0 14px">Arrange</button></div></div>
         <div class="label list-label">Privacy</div>
         <div class="list"><p>TwinTone collects no data. Your presets and settings stay in this browser.</p></div>
         <div class="label list-label">Playing in the background</div>
@@ -1054,7 +1061,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       </div>`);
     $('sheet').querySelector('[data-close]').onclick = closeSheet;
     $('aboutPro').onclick = () => openPro();
-    $('galaxySw').onclick = e => { setGalaxy(!SKY.on); e.currentTarget.setAttribute('aria-checked', SKY.on); };
+    document.querySelectorAll('#skySeg button').forEach(b => b.onclick = () => { setSky(b.dataset.v); document.querySelectorAll('#skySeg button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+    $('arrangeOpen').onclick = openArrange;
   }
 
   /* ---------- frequency guide ---------- */
@@ -2015,7 +2023,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   // virtual plate (round: Bessel modes, scaled so 394 Hz gives 22 spokes and 2 rings; square: classic Chladni figures).
   const JZ = [[2.4048,5.5201,8.6537,11.7915,14.9309],[3.8317,7.0156,10.1735,13.3237,16.4706],[5.1356,8.4172,11.6198,14.7960,17.9598],[6.3802,9.7610,13.0152,16.2235,19.4094],[7.5883,11.0647,14.3725,17.6160,20.8269],[8.7715,12.3386,15.7002,18.9801,22.2178],[9.9361,13.5893,17.0038,20.3208,23.5861],[11.0864,14.8213,18.2876,21.6415,24.9349],[12.2251,16.0378,19.5545,22.9452,26.2668],[13.3543,17.2412,20.8070,24.2339,27.5837],[14.4755,18.4335,22.0470,25.5095,28.8874],[15.5898,19.6160,23.2759,26.7733,30.1791],[16.6982,20.7899,24.4949,28.0267,31.4600],[17.8014,21.9562,25.7051,29.2706,32.7311],[18.9000,23.1158,26.9074,30.5060,33.9932],[19.9944,24.2692,28.1024,31.7334,35.2471],[21.0851,25.4170,29.2909,32.9537,36.4934],[22.1725,26.5598,30.4733,34.1673,37.7327],[23.2568,27.6979,31.6501,35.3747,38.9654],[24.3382,28.8317,32.8218,36.5765,40.1921],[25.4171,29.9616,33.9887,37.7729,41.4131]];
   const CYM_DAYS = 3, DAY = 864e5;
-  const CYM = { plate: store.get('twintone.cymPlate', 'round') === 'square' ? 'square' : 'round', start: +store.get('twintone.cymStart', 0) || 0,
+  const CYM = { off: store.get('twintone.cymOff', false) === true, plate: store.get('twintone.cymPlate', 'round') === 'square' ? 'square' : 'round', start: +store.get('twintone.cymStart', 0) || 0,
     f: 0, key: '', grid: null, G: 120, pts: null, raf: 0, vis: false, last: 0, label: '' };
   const cymRoundModes = (() => { const ref = JZ[11][1] ** 2, out = []; JZ.forEach((zs, n) => zs.forEach((z, m) => out.push({ n, m: m + 1, f: 394 * z * z / ref }))); return out.sort((a, b) => a.f - b.f); })();
   const cymSquareModes = (() => { const out = []; for (let p = 1; p <= 13; p++) for (let q = p + 1; q <= 14; q++) if ((p + q) % 2 === 0) out.push({ p, q, f: 9 * (p * p + q * q) }); return out.sort((a, b) => a.f - b.f); })();
@@ -2071,16 +2079,22 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   }
   function cymLoop(t) {
     CYM.raf = 0;
-    if (!CYM.vis || document.hidden || cymLocked()) return;
+    if (!CYM.vis || document.hidden || cymLocked() || CYM.off) return;
     if (t - CYM.last > 30) { CYM.last = t; cymUpdate(); cymStep(3); cymDraw(); }
     CYM.raf = requestAnimationFrame(cymLoop);
   }
-  function cymKick() { if (!CYM.raf && CYM.vis && !cymLocked()) CYM.raf = requestAnimationFrame(cymLoop); }
+  function cymKick() { if (!CYM.raf && CYM.vis && !cymLocked() && !CYM.off) CYM.raf = requestAnimationFrame(cymLoop); }
   function renderCym() {
     const c = $('cymCard'); if (!c) return;
     const locked = cymLocked(), left = cymDaysLeft();
     const pill = PRO.on ? '' : locked ? '<span class="pro-pill">Pro</span>' : `<span class="pro-pill">Free trial · ${left} day${left === 1 ? '' : 's'} left</span>`;
-    c.innerHTML = `<div class="row"><span class="label">Cymatics</span>${pill}</div>
+    const sw = `<button class="switch" id="cymSw" role="switch" aria-checked="${!CYM.off}" aria-label="Show the sand" style="margin-left:10px"></button>`;
+    if (CYM.off) {
+      c.innerHTML = `<div class="row"><span class="label">Cymatics</span><span style="margin-left:auto"></span>${pill}${sw}</div><p class="hint" style="margin-top:6px">Sand is off. Turn it on to watch your tone's pattern.</p>`;
+      $('cymSw').onclick = () => { CYM.off = false; store.set('twintone.cymOff', false); renderCym(); cymKick(); };
+      return;
+    }
+    c.innerHTML = `<div class="row"><span class="label">Cymatics</span><span style="margin-left:auto"></span>${pill}${sw}</div>
       <p class="hint" style="margin:6px 0 10px">The sand pattern your tone would shake onto a vibrating plate. Change the frequency and watch the sand move.</p>
       <div class="cym-wrap"><canvas id="cymCanvas" aria-label="Sand pattern for the current tone" role="img"></canvas>
       ${locked ? '<div class="cym-lock"><b>Your 3-day Cymatics trial has ended</b><span>Unlock it, and everything else in Pro, for good.</span><button class="btn" id="cymUnlock">Unlock with Pro</button></div>' : ''}</div>
@@ -2097,12 +2111,46 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       renderCym(); cymKick();
     }));
     const un = $('cymUnlock'); if (un) un.addEventListener('click', () => openPro('cymatics'));
+    $('cymSw').onclick = () => { CYM.off = true; store.set('twintone.cymOff', true); if (CYM.raf) { cancelAnimationFrame(CYM.raf); CYM.raf = 0; } renderCym(); };
     if (!CYM.obs && window.IntersectionObserver) {
       CYM.obs = new IntersectionObserver(es => { CYM.vis = es.some(e => e.isIntersecting);
         if (CYM.vis && !CYM.start && !PRO.on) { CYM.start = Date.now(); store.set('twintone.cymStart', CYM.start); }   // the trial starts the first time it's seen
         cymKick(); }, { threshold: .25 });
       CYM.obs.observe(c);
     } else if (!window.IntersectionObserver) { CYM.vis = true; cymKick(); }
+  }
+
+
+  /* ---------- arrange sections ---------- */
+  const SECTIONS = [
+    ['mode', "How you're listening", '.mode-card'], ['scope', 'Waveforms', 'section[aria-label="Waveforms"]'], ['cym', 'Cymatics', '#cymCard'],
+    ['beat', 'Beat', 'section[aria-label="Beat"]'], ['sess', 'Sessions', 'section[aria-label="Sessions"]'], ['blind', 'Test it yourself', '#blindCard'],
+    ['ears', 'Left and right ear', '#ears'], ['noise', 'Background sound', 'section[aria-label="Background sound"]'], ['bells', 'Bells', '#bellCard'],
+    ['music', 'Your music', '#musicCard'], ['drums', 'Drums', '#drumCard'], ['export', 'Save as audio file', '#exportCard']
+  ];
+  const LAY_DEF = SECTIONS.map(x => x[0]);
+  const LAY = (() => { const m = store.get('twintone.layout', null) || {}; const order = (Array.isArray(m.order) ? m.order : []).filter(k => LAY_DEF.includes(k));
+    LAY_DEF.forEach(k => { if (!order.includes(k)) order.splice(LAY_DEF.indexOf(k), 0, k); });   // new sections appear in their default spot
+    return { order, hidden: (Array.isArray(m.hidden) ? m.hidden : []).filter(k => LAY_DEF.includes(k) && k !== 'beat') }; })();
+  function applyLayout() {
+    const app = document.querySelector('.app'), end = $('arrangeBottom');
+    LAY.order.forEach(k => { const sel = SECTIONS.find(x => x[0] === k)[2], el = app.querySelector(sel); if (!el) return; app.insertBefore(el, end); el.hidden = LAY.hidden.includes(k); });
+    store.set('twintone.layout', LAY);
+    if (typeof cymKick === 'function') cymKick();
+  }
+  function openArrange() {
+    const name = k => SECTIONS.find(x => x[0] === k)[1];
+    openSheet('arrange', `<div class="sheet-head"><button id="layReset">Reset</button><h2>Arrange sections</h2><button data-close>Done</button></div>
+      <p class="hint" style="margin:0 2px 10px">Move cards up or down. Switch one off to hide it. Beat always stays.</p>
+      <div class="list">${LAY.order.map((k, i) => `<div class="item lay-row"><span class="t" style="flex:1">${esc(name(k))}</span>
+        <button class="lay-mv" data-k="${k}" data-d="-1" aria-label="Move ${esc(name(k))} up"${i === 0 ? ' disabled' : ''}>↑</button>
+        <button class="lay-mv" data-k="${k}" data-d="1" aria-label="Move ${esc(name(k))} down"${i === LAY.order.length - 1 ? ' disabled' : ''}>↓</button>
+        ${k === 'beat' ? '<span style="width:50px"></span>' : `<button class="switch" data-show="${k}" role="switch" aria-checked="${!LAY.hidden.includes(k)}" aria-label="Show ${esc(name(k))}"></button>`}</div>`).join('')}</div>`);
+    const sh = $('sheet'); sh.querySelector('[data-close]').onclick = closeSheet;
+    sh.querySelectorAll('.lay-mv').forEach(b => b.onclick = () => { const i = LAY.order.indexOf(b.dataset.k), j = i + +b.dataset.d; if (j < 0 || j >= LAY.order.length) return;
+      [LAY.order[i], LAY.order[j]] = [LAY.order[j], LAY.order[i]]; applyLayout(); openArrange(); const nb = $('sheet').querySelector(`.lay-mv[data-k="${b.dataset.k}"][data-d="${b.dataset.d}"]`); if (nb && !nb.disabled) nb.focus(); });
+    sh.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { const k = b.dataset.show, h = LAY.hidden.includes(k); LAY.hidden = h ? LAY.hidden.filter(x => x !== k) : [...LAY.hidden, k]; b.setAttribute('aria-checked', h); applyLayout(); });
+    $('layReset').onclick = () => { LAY.order = LAY_DEF.slice(); LAY.hidden = []; applyLayout(); openArrange(); };
   }
 
   /* ---------- save as audio file ---------- */
@@ -2588,7 +2636,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   // a Milky Way band with nebula clouds in TwinTone's colors and a few thousand stars on one
   // still layer, then twinkling stars and shooting stars on a light animated layer at ~30 fps.
   // Stops while the app is in the background; Reduce Motion keeps it still.
-  const SKY = { on: store.get('twintone.galaxy', true) !== false, raf: 0, last: 0, tw: [], shots: [], next: 0, w: 0, h: 0, dpr: 1 };
+  const SKY = { on: store.get('twintone.galaxy', true) !== false, style: store.get('twintone.skyStyle', 'galaxy') === 'warp' ? 'warp' : 'galaxy', warp: [], raf: 0, last: 0, tw: [], shots: [], next: 0, w: 0, h: 0, dpr: 1 };
   const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
   function skyBuild() {
     const bg = $('skyBg'), fx = $('skyFx'), dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -2601,6 +2649,12 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     base.addColorStop(0, '#080b17'); base.addColorStop(.5, '#0a0e1d'); base.addColorStop(1, '#04060c');
     g.fillStyle = base; g.fillRect(0, 0, w, h);
     const S = Math.max(w, h);
+    if (SKY.style === 'warp') {                                    // warp: plain deep space, the moving stars are drawn live
+      const q = g.createRadialGradient(w / 2, h * .45, 0, w / 2, h * .45, S * .7); q.addColorStop(0, '#0b1020'); q.addColorStop(1, '#020308');
+      g.fillStyle = q; g.fillRect(0, 0, w, h);
+      SKY.tw = []; SKY.warp = Array.from({ length: Math.round(Math.min(700, w * h / 900)) }, () => ({ x: (Math.random() * 2 - 1) * 1.4, y: (Math.random() * 2 - 1) * 1.4, z: .05 + Math.random() * .95 }));
+      skyDraw(performance.now(), 0); return;
+    }
     const glow = (x, y, r, col, a) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${col},${a})`); q.addColorStop(.45, `rgba(${col},${a * .35})`); q.addColorStop(1, `rgba(${col},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
     // the band runs from the top right to the bottom left
     const ax = w * 1.08, ay = -h * .06, bx = -w * .12, by = h * .98, L = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / L, uy = (by - ay) / L, nx = -uy, ny = ux;
@@ -2628,6 +2682,22 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   function skyDraw(now, dt) {
     const c = $('skyFx'), g = c.getContext('2d'), t = now / 1000, still = reduceMotion();
     g.setTransform(SKY.dpr, 0, 0, SKY.dpr, 0, 0); g.clearRect(0, 0, SKY.w, SKY.h);
+    if (SKY.style === 'warp') {                                    // stars rush toward you; while playing, the speed swells with the beat
+      const cx = SKY.w / 2, cy = SKY.h * .45, F = Math.max(SKY.w, SKY.h) * .5, beat = Math.abs(st.R.f - st.L.f);
+      const pulse = st.playing && beat > 0 && beat < 40 ? 1 + .45 * Math.max(0, Math.sin(2 * Math.PI * beat * t)) : 1;
+      const v = (still ? 0 : .22 * pulse) * dt;
+      g.lineCap = 'round';
+      for (const s of SKY.warp) {
+        const z0 = s.z; s.z -= v;
+        if (s.z < .03) { s.x = (Math.random() * 2 - 1) * 1.4; s.y = (Math.random() * 2 - 1) * 1.4; s.z = 1; continue; }
+        const x1 = cx + s.x / s.z * F, y1 = cy + s.y / s.z * F;
+        if (x1 < -40 || x1 > SKY.w + 40 || y1 < -40 || y1 > SKY.h + 40) { s.z = 1; s.x = (Math.random() * 2 - 1) * 1.4; s.y = (Math.random() * 2 - 1) * 1.4; continue; }
+        const zt = Math.min(1, z0 + .012 + v * 5), x0 = cx + s.x / zt * F, y0 = cy + s.y / zt * F, a = Math.min(1, (1 - s.z) * 1.15);
+        g.strokeStyle = `rgba(225,235,255,${(a * .85).toFixed(3)})`; g.lineWidth = Math.max(.6, (1 - s.z) * 2.2);
+        g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      }
+      return;
+    }
     g.globalCompositeOperation = 'lighter';
     for (const s of SKY.tw) {
       const a = s.a * (still ? .8 : .5 + .5 * Math.sin(t * s.sp + s.ph));
@@ -2663,6 +2733,10 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     SKY.last = now; skyDraw(now, dt);
   }
   function skyStart() { if (SKY.on && !SKY.raf) { SKY.last = 0; SKY.raf = requestAnimationFrame(skyLoop); } }
+  function setSky(style) {                                        // 'off' | 'galaxy' | 'warp'
+    if (style === 'off') return setGalaxy(false);
+    SKY.style = style; store.set('twintone.skyStyle', style); setGalaxy(true);
+  }
   function setGalaxy(on) {
     SKY.on = on; store.set('twintone.galaxy', on);
     document.documentElement.classList.toggle('galaxy', on);
@@ -2696,6 +2770,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   $('sessCreate').addEventListener('click', () => openEditor(newDraft(), null));
   renderQuick();
   renderMusic(); renderDrums(); renderBells_(); renderCym(); renderExport();
+  applyLayout(); $('arrangeBottom').onclick = openArrange;
   document.addEventListener('visibilitychange', () => { if (!document.hidden) cymKick(); });
   if (BEL.on) rebuildBells(true);
   if (DRM.on) rebuildDrums(true);
