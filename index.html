@@ -2045,7 +2045,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     }
     for (let i = 0; i < u.length; i++) u[i] = Math.abs(u[i] / mx);
     CYM.grid = u;
-    CYM.label = sq ? `Square plate pattern ${md.p}·${md.q}` : md.n ? `${2 * md.n} spokes, ${md.m} ring${md.m > 1 ? 's' : ''}` : `${md.m} ring${md.m > 1 ? 's' : ''}`;
+    const rings = md.m - 1, rt = rings ? `${rings} ring${rings > 1 ? 's' : ''}` : '';
+    CYM.label = sq ? `Square plate pattern ${md.p}·${md.q}` : md.n ? `${2 * md.n} spokes` + (rt ? `, ${rt}` : '') : rt || 'Rim only';
   }
   const cymLocked = () => !PRO.on && CYM.start && Date.now() - CYM.start > CYM_DAYS * DAY;
   const cymDaysLeft = () => !CYM.start ? CYM_DAYS : Math.max(0, Math.ceil((CYM.start + CYM_DAYS * DAY - Date.now()) / DAY));
@@ -2053,8 +2054,10 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     const G = CYM.G, u = CYM.grid, P = CYM.pts, sq = CYM.plate === 'square';
     for (let s = 0; s < n; s++) for (let i = 0; i < P.length; i += 2) {
       let x = P[i], y = P[i + 1];
-      const gi = Math.min(G - 1, Math.max(0, (x + 1) / 2 * G | 0)), gj = Math.min(G - 1, Math.max(0, (y + 1) / 2 * G | 0));
-      const a = u[gj * G + gi], kick = a < .08 ? .00035 : .05 * Math.min(1, a * 3.5);   // shaking throws grains off anything that moves; once on a still line they stay put (no drift into the crossings)
+      // blend between grid points, so a still line reads as still in every direction (no gaps)
+      const fx = Math.min(G - 1.001, Math.max(0, (x + 1) / 2 * G - .5)), fy = Math.min(G - 1.001, Math.max(0, (y + 1) / 2 * G - .5));
+      const gi = fx | 0, gj = fy | 0, tx = fx - gi, ty = fy - gj, k0 = gj * G + gi;
+      const a = (u[k0] * (1 - tx) + u[k0 + 1] * tx) * (1 - ty) + (u[k0 + G] * (1 - tx) + u[k0 + G + 1] * tx) * ty, kick = .0003 + (a < .11 ? .04 * a : .0044 + .045 * Math.min(1, (a - .11) * 3));   // shaking rises smoothly with the plate's motion, so grains always settle on the still line itself   // shaking throws grains off anything that moves; once on a still line they stay put (no drift into the crossings)
       x += (Math.random() - .5) * kick; y += (Math.random() - .5) * kick;
       if (sq) { x = Math.max(-.985, Math.min(.985, x)); y = Math.max(-.985, Math.min(.985, y)); }
       else { const r = Math.hypot(x, y); if (r > .975) { x *= .975 / r; y *= .975 / r; } else if (r < .05) { x += (x || .01) * .5; y += (y || .01) * .5; } }
