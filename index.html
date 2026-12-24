@@ -276,6 +276,9 @@ input[type=range]:disabled { opacity: .35; }
 .kits button b { font-size: 15px; }
 .kits button span { font-size: 12px; color: var(--muted); font-weight: 600; line-height: 1.25; }
 .kits button[aria-pressed="true"] { border-color: var(--right); background: rgba(240,118,91,.14); }
+.bel-seg { grid-template-columns: repeat(5, 1fr); margin-top: 6px; }
+.bel-seg.bel-seg3 { grid-template-columns: repeat(3, 1fr); }
+.bel-seg button { font-size: 13px; padding-left: 2px; padding-right: 2px; }
 .pro-pill { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px; background: rgba(240,118,91,.18); color: #f6a08c; }
 .drm-bpm { font-weight: 700; color: var(--muted); }
 .seg.seg5 { grid-template-columns: repeat(5, 1fr); margin-top: 0; }
@@ -409,6 +412,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     </div>
   </section>
 
+  <section class="card" aria-label="Bells" id="bellCard"></section>
   <section class="card" aria-label="Your music" id="musicCard"></section>
   <section class="card" aria-label="Drums" id="drumCard"></section>
   <section class="card" aria-label="Save as audio file" id="exportCard"></section>
@@ -518,7 +522,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   const band = b => { b = Math.abs(b); return b < .01 ? 'None' : b < 4 ? 'Delta' : b < 8 ? 'Theta' : b < 13 ? 'Alpha' : b < 30 ? 'Beta' : b <= 45 ? 'Gamma' : 'Wide'; };
   const beat = () => st.R.f - st.L.f;
   const clock = s => { s = Math.ceil(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}` : `${m}:${String(x).padStart(2,'0')}`; };
-  let saveT; const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set('twintone.last', { mode: st.mode, L: st.L, R: st.R, noise: st.noise, noiseLevel: st.noiseLevel, master: st.master }), 300); };
+  let saveT; const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => { store.set('twintone.last', { mode: st.mode, L: st.L, R: st.R, noise: st.noise, noiseLevel: st.noiseLevel, master: st.master }); belToneCheck(); }, 300); };
 
   /* ---------- audio ---------- */
   let ctx, out, nodes = {}, noiseGain, noiseSrc, noiseBufs = {}, keepAlive;
@@ -810,10 +814,10 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     if (!ctx) build();
     try { if (ctx.state !== 'running') await ctx.resume(); } catch {}
     try { keepAlive && keepAlive.play().catch(() => {}); } catch {}
-    st.playing = true; applyLevel(); startMusic(); startDrums(); renderTransport(); mediaSession();
+    st.playing = true; applyLevel(); startMusic(); startDrums(); startBells(); renderTransport(); mediaSession();
   }
   function pause() {
-    st.playing = false; applyLevel(); stopMusic(.3); stopDrums(.3); renderTransport(); mediaSession();
+    st.playing = false; applyLevel(); stopMusic(.3); stopDrums(.3); stopBells(.3); renderTransport(); mediaSession();
     try { keepAlive && keepAlive.pause(); } catch {}
   }
   const toggle = () => st.playing ? pause() : play();
@@ -1308,6 +1312,11 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       const dg = ac.createGain(); dg.gain.value = drmLevel(); dg.connect(env);
       const ds = ac.createBufferSource(); ds.buffer = DRM.buf; ds.loop = true; ds.connect(dg);
       ds.start(T0); ds.stop(END + .3);
+    }
+    if (BEL.buf && BEL.on) {
+      const bg = ac.createGain(); bg.gain.value = belLevel(); bg.connect(env);
+      const bs = ac.createBufferSource(); bs.buffer = BEL.buf; bs.loop = true; bs.connect(bg);
+      bs.start(T0); bs.stop(END + .3);
     }
 
     const fin = Math.min(8, S.total / 4), fout = Math.min(15, S.total / 4);
@@ -1858,6 +1867,143 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     const off = $('drmOff'); if (off) off.addEventListener('click', () => drumsOn(false));
   }
 
+  /* ---------- bells (Pro) ---------- */
+  // Each bell is additive synthesis (inharmonic partials with their own ring times, doublets for shimmer),
+  // optionally through a smooth 16-line feedback-delay reverb, rendered once into a seamless loop of strikes.
+  const BELL_TYPES = {
+    church: { name: 'Church', sub: 'Big bronze bell', att: .0015, click: .08,
+      p: [[.569, .06, 7], [1, 1, 6.5], [1.219, .18, 4.5], [1.778, .08, 3], [1.951, .1, 3.2], [2.104, .28, 4.5], [2.856, .14, 4], [3.212, .34, 5.5], [3.303, .12, 4], [4.492, .22, 5], [5.844, .12, 3], [7.65, .03, 1.5]] },
+    temple: { name: 'Temple', sub: 'Deep, long ring', att: .004, click: .03,
+      p: [[.5, .3, 14], [1, 1, 10], [1.48, .22, 6], [2, .3, 5.5], [2.66, .14, 4], [3.6, .08, 3]] },
+    bowl: { name: 'Singing bowl', sub: 'Soft mallet, shimmer', att: .018, click: 0, beat: [1.2, 2.6],
+      p: [[1, 1, 12], [2.71, .45, 7], [5.04, .2, 4], [7.9, .08, 2.5]] },
+    chime: { name: 'Chime', sub: 'Bright metal tube', att: .001, click: .05,
+      p: [[1, 1, 5], [2.76, .5, 3], [5.4, .3, 2], [8.93, .15, 1.2]] }
+  };
+  const BELL_PITCH = { tone: 'My tone', 394: 'Original', 432: '432', 528: '528', 963: '963' };
+  const BELL_EVERY = [3, 6, 10, 30, 60], BELL_ECHO = { off: 'Off', room: 'Room', church: 'Church' };
+  const BEL = Object.assign({ on: false, type: 'church', pitch: '394', every: 6, echo: 'church', vol: .5, buf: null, src: null, g: null, busy: false, key: '' }, (() => {
+    const m = store.get('twintone.bells', null) || {};
+    return { type: BELL_TYPES[m.type] ? m.type : 'church', pitch: BELL_PITCH[m.pitch] ? String(m.pitch) : '394', every: BELL_EVERY.includes(m.every) ? m.every : 6,
+      echo: BELL_ECHO[m.echo] ? m.echo : 'church', vol: typeof m.vol === 'number' ? m.vol : .5, on: !!m.on && PRO_ON0 };
+  })());
+  const belLevel = () => BEL.vol * BEL.vol;
+  const saveBel = () => store.set('twintone.bells', { type: BEL.type, pitch: BEL.pitch, every: BEL.every, echo: BEL.echo, vol: BEL.vol, on: BEL.on });
+  function belHz() {
+    if (BEL.pitch !== 'tone') return +BEL.pitch;
+    let f = Math.min(st.L.f, st.R.f) || 394;
+    while (f < 150) f *= 2; while (f > 1200) f /= 2;                 // keep it in a bell's range, same note
+    return Math.round(f * 100) / 100;
+  }
+  function bellReverb(x, sr, rt) {                                   // x: mono Float32Array -> [L, R]
+    const Ls = [1031, 1171, 1297, 1423, 1559, 1693, 1831, 1973, 2111, 2243, 2389, 2531, 2671, 2803, 2953, 3089];
+    const N = 4096, n = x.length, bufs = Ls.map(() => new Float32Array(N)), lp = new Float32Array(16), y = new Float32Array(16);
+    const g = Ls.map(l => Math.pow(10, -3 * l / (rt * sr))), oL = new Float32Array(n), oR = new Float32Array(n);
+    const er = new Float32Array(n);
+    for (const [ms, a] of [[11, .45], [19, .35], [27, .38], [41, .3], [56, .28], [73, .25], [88, .2]]) { const k = Math.round(ms / 1000 * sr); for (let i = k; i < n; i++) er[i] += x[i - k] * a; }
+    let ph = 0; const dph = 2 * Math.PI * .6 / sr;
+    for (let i = 0; i < n; i++) {
+      let s = 0;
+      for (let k = 0; k < 16; k++) {
+        const rp = i - (Ls[k] + 6 * Math.sin(ph + k * .7)), r0 = Math.floor(rp), fr = rp - r0, b = bufs[k];
+        const a0 = b[((r0 % N) + N) % N], a1 = b[(((r0 + 1) % N) + N) % N]; y[k] = a0 + (a1 - a0) * fr;
+        lp[k] = .75 * y[k] + .25 * lp[k]; s += lp[k] * g[k];
+      }
+      s *= 2 / 16; const inp = (x[i] + er[i] * .5) * .25;
+      let l = 0, r = 0;
+      for (let k = 0; k < 16; k++) { bufs[k][i % N] = lp[k] * g[k] - s + inp; l += (k & 1 ? -1 : 1) * y[k]; r += (k & 2 ? -1 : 1) * y[k]; }
+      oL[i] = l * .18 + er[i] * .12; oR[i] = r * .18 + er[i] * .12; ph += dph;
+    }
+    return [oL, oR];
+  }
+  async function renderBells(type, hz, every, echo) {
+    const B = BELL_TYPES[type], sr = EXP_SR, TAU2 = Math.PI * 2;
+    const reps = Math.max(1, Math.ceil(12 / every)), loopSec = every * reps, N = Math.round(loopSec * sr);
+    const ringSec = Math.max(...B.p.map(q => q[2])) * 1.2 + (echo === 'off' ? 0 : 2.5), M = N + Math.round(Math.min(ringSec, 30) * sr);
+    const L = new Float32Array(M), R = new Float32Array(M);
+    for (let k = 0; k < reps; k++) {
+      const i0 = Math.round(k * every * sr), v = k % 4 === 0 ? 1 : .8 + .1 * Math.random();
+      B.p.forEach(([ratio, a, T], j) => {
+        const f = hz * ratio; if (f > sr * .45) return;
+        const bt = B.beat ? B.beat[0] + Math.random() * (B.beat[1] - B.beat[0]) : .15 + .3 * Math.random(), mix = B.beat ? .45 : .2;
+        const ph = Math.random() * TAU2, pan = .5 + .2 * Math.sin(j * 1.7), len = Math.min(M - i0, Math.round(T * 6 * sr));
+        const w1 = TAU2 * f / sr, w2 = TAU2 * (f + bt) / sr, dk = Math.exp(-1 / (T * sr)), at = B.att * sr;
+        let e = a * v;
+        for (let i = 0; i < len; i++) {
+          const s = e * Math.min(1, i / at) * (Math.sin(w1 * i + ph) * (1 - mix) + Math.sin(w2 * i + ph) * mix);
+          L[i0 + i] += s * (1 - pan); R[i0 + i] += s * pan; e *= dk;
+        }
+      });
+      if (B.click) { const m = Math.round(.01 * sr); let prev = 0; for (let i = 0; i < m && i0 + i < M; i++) { const w = (Math.random() * 2 - 1) * Math.exp(-i / (sr * .0025)) * B.click * v; L[i0 + i] += w - .95 * prev; R[i0 + i] += w - .95 * prev; prev = w; } }
+      await new Promise(r => setTimeout(r, 0));
+    }
+    let outL = L, outR = R;
+    if (echo !== 'off') {
+      const mono = new Float32Array(M); for (let i = 0; i < M; i++) mono[i] = (L[i] + R[i]) / 2;
+      const [wl, wr] = bellReverb(mono, sr, echo === 'church' ? 2.3 : .9);
+      let a = 0, b = 0; for (let i = 0; i < M; i++) { a += L[i] * L[i] + R[i] * R[i]; b += wl[i] * wl[i] + wr[i] * wr[i]; }
+      const k = Math.sqrt(a / Math.max(1e-9, b)), wet = echo === 'church' ? .5 : .3, dry = echo === 'church' ? .65 : .8;
+      outL = new Float32Array(M); outR = new Float32Array(M);
+      for (let i = 0; i < M; i++) { outL[i] = L[i] * dry + wl[i] * k * wet; outR[i] = R[i] * dry + wr[i] * k * wet; }
+    }
+    const buf = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, sr).createBuffer(2, N, sr);
+    let pk = 0; const o = [new Float32Array(N), new Float32Array(N)];
+    [outL, outR].forEach((x, c) => { for (let i = 0; i < M; i++) o[c][i % N] += x[i]; });   // ring-out wraps onto the next strikes: seamless
+    for (const x of o) for (let i = 0; i < N; i++) pk = Math.max(pk, Math.abs(x[i]));
+    o.forEach((x, c) => { const k = .8 / Math.max(1e-6, pk); for (let i = 0; i < N; i++) x[i] *= k; buf.getChannelData(c).set(x); });
+    return buf;
+  }
+  let belJob = 0, belT;
+  function rebuildBells(now) {
+    clearTimeout(belT);
+    belT = setTimeout(async () => {
+      const key = [BEL.type, belHz(), BEL.every, BEL.echo].join('|');
+      if (BEL.buf && key === BEL.key) { BEL.busy = false; renderBells_(); return; }
+      const job = ++belJob; BEL.busy = true; renderBells_();
+      try {
+        const buf = await renderBells(BEL.type, belHz(), BEL.every, BEL.echo);
+        if (job !== belJob) return;
+        const live = !!BEL.src; stopBells(); BEL.buf = buf; BEL.key = key; if (live || (st.playing && BEL.on)) startBells();
+      } catch {}
+      if (job === belJob) { BEL.busy = false; renderBells_(); renderExport(); }
+    }, now ? 0 : 250);
+  }
+  function startBells() {
+    if (!ctx || !BEL.buf || !BEL.on || BEL.src) return;
+    if (!BEL.g) { BEL.g = ctx.createGain(); BEL.g.connect(out); }
+    BEL.g.gain.value = belLevel();
+    const s = ctx.createBufferSource(); s.buffer = BEL.buf; s.loop = true; s.connect(BEL.g); s.start(ctx.currentTime + .03); BEL.src = s;
+  }
+  function stopBells(delay) { const s = BEL.src; if (!s || !ctx) return; BEL.src = null; try { s.stop(ctx.currentTime + (delay || 0)); } catch {} }
+  function belToneCheck() { if (BEL.on && BEL.pitch === 'tone' && BEL.buf) rebuildBells(); }
+  const belPlan = () => BEL.buf && BEL.on ? { buf: BEL.buf, loop: true, g: belLevel() } : null;
+  function renderBells_() {
+    const c = $('bellCard'); if (!c) return;
+    const seg = (id, opts, cur) => `<div class="seg bel-seg" id="${id}">${opts.map(([k, l]) => `<button data-v="${k}" aria-pressed="${String(k) === String(cur)}">${l}</button>`).join('')}</div>`;
+    c.innerHTML = `<div class="row"><span class="label">Bells</span>${PRO.on ? '' : '<span class="pro-pill">Pro</span>'}</div>
+      <p class="hint" style="margin:6px 0 10px">A bell that rings under your tones. Tune it to your own tone or a chosen frequency.</p>
+      <div class="kits">${Object.entries(BELL_TYPES).map(([k, x]) => `<button data-bt="${k}" aria-pressed="${BEL.on && BEL.type === k}"><b>${x.name}</b><span>${x.sub}</span></button>`).join('')}</div>
+      ${BEL.on ? `<div class="row" style="margin-top:12px"><span class="label">Pitch</span><span class="num drm-bpm">${BEL.busy ? 'Tuning…' : belHz() + ' Hz'}</span></div>
+      ${seg('belPitch', Object.entries(BELL_PITCH), BEL.pitch)}
+      <div class="row" style="margin-top:10px"><span class="label">Ring every</span></div>
+      ${seg('belEvery', BELL_EVERY.map(s => [s, s < 60 ? s + ' s' : '1 min']), BEL.every)}
+      <div class="row" style="margin-top:10px"><span class="label">Echo</span></div>
+      ${seg('belEcho', Object.entries(BELL_ECHO), BEL.echo).replace('bel-seg', 'bel-seg bel-seg3')}
+      <div class="vol" style="margin-top:12px">${SPK_LO}<input type="range" id="belVol" min="0" max="100" value="${Math.round(BEL.vol * 100)}" aria-label="Bell level" style="--c: var(--muted)">${SPK_HI}</div>
+      <button class="btn-sec" id="belOff" style="width:100%;margin-top:10px;min-height:44px">Turn bells off</button>
+      <p class="hint">Rings under the tones, inside sessions and in saved files.</p>` : ''}`;
+    c.querySelectorAll('[data-bt]').forEach(b => b.addEventListener('click', () => {
+      const k = b.dataset.bt; if (BEL.on && BEL.type === k) return;
+      if (!BEL.on && !gate('bells')) return;
+      BEL.type = k; BEL.on = true; saveBel(); rebuildBells(true);
+      if (!st.playing && !S.sess) play();
+    }));
+    const wire = (id, fn) => { const el = $(id); if (el) el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { fn(b.dataset.v); saveBel(); rebuildBells(); renderBells_(); })); };
+    wire('belPitch', v => BEL.pitch = v); wire('belEvery', v => BEL.every = +v); wire('belEcho', v => BEL.echo = v);
+    const v = $('belVol'); if (v) { paintRange(v); v.addEventListener('input', e => { BEL.vol = e.target.value / 100; paintRange(e.target); if (BEL.g && ctx) BEL.g.gain.setTargetAtTime(belLevel(), ctx.currentTime, .03); saveBel(); }); }
+    const off = $('belOff'); if (off) off.addEventListener('click', () => { BEL.on = false; saveBel(); stopBells(); renderBells_(); renderExport(); });
+  }
+
   /* ---------- save as audio file ---------- */
   // Rendered in JavaScript sample by sample (not Web Audio) so long files never break
   // phase between chunks, then encoded as MP3 (lamejs, loaded only when needed) or WAV.
@@ -1867,7 +2013,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   const xMB = (min, f) => { const v = min * MB_PER_MIN[f]; return v < 10 ? v.toFixed(1) : Math.round(v); };
   function renderExport() {
     if (EXP.fmt === 'wav' && EXP.len > WAV_MAX_MIN) EXP.fmt = 'mp3';
-    const parts = ['both ears', st.noise !== 'off' ? 'your background sound' : '', MUS.buf && MUS.on ? 'your music' : '', DRM.on ? 'the drums' : ''].filter(Boolean);
+    const parts = ['both ears', st.noise !== 'off' ? 'your background sound' : '', MUS.buf && MUS.on ? 'your music' : '', DRM.on ? 'the drums' : '', BEL.on ? 'the bells' : ''].filter(Boolean);
     const list = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0];
     $('exportCard').innerHTML = `<span class="label">Save as audio file</span>
       <p class="hint" style="margin:8px 0 12px">Saves ${list} as a file you can play anywhere: in the car, on a speaker or another phone. No app needed. ${st.mode === 'bin' ? 'Saved for headphones. Switch to a Speakers mode first if you\'ll play it out loud.' : 'Saved in speaker mode, so it works out loud.'}</p>
@@ -1887,11 +2033,11 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   function freePlan(min) {
     const dur = min * 60;
     const lay = { fl: st.L.f, fr: st.R.f, wl: st.L.w, wr: st.R.w, gl: st.L.mute ? 0 : st.L.v, gr: st.R.mute ? 0 : st.R.v };
-    return { dur, fin: 3, fout: 6, out: .9, mode: st.mode, music: musPlan(), drums: drmPlan(), stages: [{ start: 0, end: dur, ramp: 0, noise: st.noise, nl: st.noiseLevel, layers: [lay] }] };
+    return { dur, fin: 3, fout: 6, out: .9, mode: st.mode, music: musPlan(), drums: drmPlan(), bells: belPlan(), stages: [{ start: 0, end: dur, ramp: 0, noise: st.noise, nl: st.noiseLevel, layers: [lay] }] };
   }
   function sessPlan(s) {
     const tl = timeline(s), dur = totalSec(s), lg = n => .55 / Math.sqrt(n);
-    return { dur, fin: Math.min(8, dur / 4), fout: Math.min(15, dur / 4), out: .9, mode: st.mode, music: musPlan(), drums: drmPlan(),
+    return { dur, fin: Math.min(8, dur / 4), fout: Math.min(15, dur / 4), out: .9, mode: st.mode, music: musPlan(), drums: drmPlan(), bells: belPlan(),
       stages: tl.map(x => ({ start: x.start, end: x.end, ramp: x.ramp, noise: x.noise, nl: x.nl,
         layers: x.layers.map(l => ({ fl: l.c, fr: l.c + l.b, wl: 'sine', wr: 'sine', gl: lg(x.layers.length), gr: lg(x.layers.length) })) })) };
   }
@@ -1971,7 +2117,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     const ph = [[0, 0], [0, 0], [0, 0]], pb = [0, 0, 0], mode = P.mode || 'bin';
     const nz = [0, 1].map(() => ({ p0: 0, p1: 0, p2: 0, s0: 0, s1: 0, s2: 0, br: 0, lp1: 0, lp2: 0 }));
     const amb = BUILT.filter(k => P.amb && P.amb[k]).map(k => ({ k, l: P.amb[k].getChannelData(0), r: P.amb[k].getChannelData(1), len: P.amb[k].length }));
-    const trk = [P.music, P.drums].filter(Boolean).map(m => { const l = m.buf.getChannelData(0);
+    const trk = [P.music, P.drums, P.bells].filter(Boolean).map(m => { const l = m.buf.getChannelData(0);
       return { l, r: m.buf.numberOfChannels > 1 ? m.buf.getChannelData(1) : l, len: l.length, rate: m.buf.sampleRate / sr, loop: m.loop, g: m.g }; });
     let pos = 0;
     return { N, next(L, R) {
@@ -2245,14 +2391,15 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     music: { free: 1, name: 'Your own music', tryWord: 'song', desc: 'Play your songs and recordings under the tones.' },
     speaker: { free: 3, name: 'Speaker modes', tryWord: 'speaker listen', desc: 'Pulse and Blend modes for the car or a room, no headphones needed.' },
     blind: { free: 2, name: 'Blind tests', tryWord: 'blind test', desc: 'Find out whether a frequency really works for you.' },
-    drums: { free: 2, name: 'Drum kits', tryWord: 'drum listen', desc: 'Boom bap, palo, hand drums, shaman drum, heartbeat and temple bowls under your tones.' }
+    drums: { free: 2, name: 'Drum kits', tryWord: 'drum listen', desc: 'Boom bap, palo, hand drums, shaman drum, heartbeat and temple bowls under your tones.' },
+    bells: { free: 2, name: 'Bells', tryWord: 'bell listen', desc: 'Church bell, temple bell, singing bowl and chime, tuned to your tone.' }
   };
   const Cap = window.Capacitor, NATIVE = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.registerPlugin);
   const Store = NATIVE ? Cap.registerPlugin('NativePurchases') : null;
   const PRO = { on: store.get('twintone.pro', false) === true, price: '$4.99', found: false, busy: false, err: '', spentThisOpen: {} };
   const tries = () => store.get('twintone.tries', {}) || {};
   const triesLeft = k => Math.max(0, PRO_FEATS[k].free - (tries()[k] || 0));
-  function setPro(v) { PRO.on = !!v; store.set('twintone.pro', PRO.on); if (sheetKind === 'pro') openPro(); renderDrums(); }
+  function setPro(v) { PRO.on = !!v; store.set('twintone.pro', PRO.on); if (sheetKind === 'pro') openPro(); renderDrums(); renderBells_(); }
   const owns = list => (list || []).some(x => (x.productIdentifier || x.productId) === PRODUCT);
   async function loadProduct() {
     try {
@@ -2274,11 +2421,11 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   // Speaker modes count one try per app open, so pausing and playing doesn't burn tries.
   function gate(k) {
     if (PRO.on) return true;
-    if ((k === 'speaker' || k === 'drums') && PRO.spentThisOpen[k]) return true;
+    if ((k === 'speaker' || k === 'drums' || k === 'bells') && PRO.spentThisOpen[k]) return true;
     const t = tries();
     if ((t[k] || 0) < PRO_FEATS[k].free) {
       t[k] = (t[k] || 0) + 1; store.set('twintone.tries', t);
-      if (k === 'speaker' || k === 'drums') PRO.spentThisOpen[k] = true;
+      if (k === 'speaker' || k === 'drums' || k === 'bells') PRO.spentThisOpen[k] = true;
       return true;
     }
     openPro(k);
@@ -2446,7 +2593,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   $('sessBrowse').addEventListener('click', () => openSessions());
   $('sessCreate').addEventListener('click', () => openEditor(newDraft(), null));
   renderQuick();
-  renderMusic(); renderDrums(); renderExport();
+  renderMusic(); renderDrums(); renderBells_(); renderExport();
+  if (BEL.on) rebuildBells(true);
   if (DRM.on) rebuildDrums(true);
   document.querySelectorAll('#modeSeg [data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
   applyMode();

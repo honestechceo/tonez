@@ -1,6 +1,6 @@
 {
   "name": "twintone",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "TwinTone iPhone build (Capacitor). The website itself needs none of this.",
   "scripts": {
