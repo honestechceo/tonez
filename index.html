@@ -276,6 +276,10 @@ input[type=range]:disabled { opacity: .35; }
 .kits button b { font-size: 15px; }
 .kits button span { font-size: 12px; color: var(--muted); font-weight: 600; line-height: 1.25; }
 .kits button[aria-pressed="true"] { border-color: var(--right); background: rgba(240,118,91,.14); }
+.cym-wrap { position: relative; display: flex; justify-content: center; }
+#cymCanvas { width: 100%; max-width: 520px; aspect-ratio: 1; display: block; }
+.cym-lock { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 24px; background: rgba(10,14,20,.72); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); border-radius: 14px; }
+.cym-lock b { font-size: 17px; } .cym-lock span { font-size: 14px; color: var(--muted); } .cym-lock .btn { margin-top: 6px; min-height: 46px; padding: 0 22px; }
 .bel-seg { grid-template-columns: repeat(5, 1fr); margin-top: 6px; }
 .bel-seg.bel-seg3 { grid-template-columns: repeat(3, 1fr); }
 .bel-seg button { font-size: 13px; padding-left: 2px; padding-right: 2px; }
@@ -372,6 +376,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       <span><span class="tag" style="color:var(--right)">R</span><span id="rdR">204</span></span>
     </div>
   </section>
+  <section class="card" aria-label="Cymatics" id="cymCard"></section>
 
   <section class="card" aria-label="Beat">
     <div class="row"><span class="label">Beat</span><span class="band" id="band">Theta</span></div>
@@ -2004,6 +2009,102 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     const off = $('belOff'); if (off) off.addEventListener('click', () => { BEL.on = false; saveBel(); stopBells(); renderBells_(); renderExport(); });
   }
 
+  /* ---------- cymatics (3-day free trial, then Pro) ---------- */
+  // Sand on a vibrating plate: each grain is kicked by how much the plate moves where it sits, so grains drift to the
+  // still (nodal) lines, like real Chladni sand. The pattern is the plate mode closest to the left ear's tone on a
+  // virtual plate (round: Bessel modes, scaled so 394 Hz gives 22 spokes and 2 rings; square: classic Chladni figures).
+  const JZ = [[2.4048,5.5201,8.6537,11.7915,14.9309],[3.8317,7.0156,10.1735,13.3237,16.4706],[5.1356,8.4172,11.6198,14.7960,17.9598],[6.3802,9.7610,13.0152,16.2235,19.4094],[7.5883,11.0647,14.3725,17.6160,20.8269],[8.7715,12.3386,15.7002,18.9801,22.2178],[9.9361,13.5893,17.0038,20.3208,23.5861],[11.0864,14.8213,18.2876,21.6415,24.9349],[12.2251,16.0378,19.5545,22.9452,26.2668],[13.3543,17.2412,20.8070,24.2339,27.5837],[14.4755,18.4335,22.0470,25.5095,28.8874],[15.5898,19.6160,23.2759,26.7733,30.1791],[16.6982,20.7899,24.4949,28.0267,31.4600],[17.8014,21.9562,25.7051,29.2706,32.7311],[18.9000,23.1158,26.9074,30.5060,33.9932],[19.9944,24.2692,28.1024,31.7334,35.2471],[21.0851,25.4170,29.2909,32.9537,36.4934],[22.1725,26.5598,30.4733,34.1673,37.7327],[23.2568,27.6979,31.6501,35.3747,38.9654],[24.3382,28.8317,32.8218,36.5765,40.1921],[25.4171,29.9616,33.9887,37.7729,41.4131]];
+  const CYM_DAYS = 3, DAY = 864e5;
+  const CYM = { plate: store.get('twintone.cymPlate', 'round') === 'square' ? 'square' : 'round', start: +store.get('twintone.cymStart', 0) || 0,
+    f: 0, key: '', grid: null, G: 120, pts: null, raf: 0, vis: false, last: 0, label: '' };
+  const cymRoundModes = (() => { const ref = JZ[11][1] ** 2, out = []; JZ.forEach((zs, n) => zs.forEach((z, m) => out.push({ n, m: m + 1, f: 394 * z * z / ref }))); return out.sort((a, b) => a.f - b.f); })();
+  const cymSquareModes = (() => { const out = []; for (let p = 1; p <= 13; p++) for (let q = p + 1; q <= 14; q++) if ((p + q) % 2 === 0) out.push({ p, q, f: 9 * (p * p + q * q) }); return out.sort((a, b) => a.f - b.f); })();
+  function cymPick(hz, list) {
+    let f = hz; const lo = list[0].f, hi = list[list.length - 1].f;
+    while (f > hi) f /= 2; while (f < lo) f *= 2;                       // same note, folded into the plate's range
+    let best = list[0]; for (const x of list) if (Math.abs(Math.log(x.f / f)) < Math.abs(Math.log(best.f / f))) best = x; return best;
+  }
+  const besselJ = (n, x) => { let s = 0; const K = 48; for (let i = 0; i < K; i++) { const t = (i + .5) * Math.PI / K; s += Math.cos(n * t - x * Math.sin(t)); } return s / K; };
+  function cymField() {
+    const G = CYM.G, u = new Float32Array(G * G), sq = CYM.plate === 'square';
+    const md = sq ? cymPick(CYM.f, cymSquareModes) : cymPick(CYM.f, cymRoundModes);
+    let mx = 1e-9;
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+      const x = (i + .5) / G * 2 - 1, y = (j + .5) / G * 2 - 1; let v;
+      if (sq) { const X = (x + 1) / 2, Y = (y + 1) / 2; v = Math.cos(md.p * Math.PI * X) * Math.cos(md.q * Math.PI * Y) - Math.cos(md.q * Math.PI * X) * Math.cos(md.p * Math.PI * Y); }
+      else { const r = Math.hypot(x, y); if (r > 1) { v = 0; } else { const k = JZ[md.n][md.m - 1], a = besselJ(md.n, k * r), b = besselJ(md.n + 1, k * r); v = a / (Math.sqrt(a * a + b * b) + 1e-6) * Math.cos(md.n * Math.atan2(y, x)); } }
+      u[j * G + i] = v; mx = Math.max(mx, Math.abs(v));
+    }
+    for (let i = 0; i < u.length; i++) u[i] = Math.abs(u[i] / mx);
+    CYM.grid = u;
+    CYM.label = sq ? `Square plate pattern ${md.p}·${md.q}` : md.n ? `${2 * md.n} spokes, ${md.m} ring${md.m > 1 ? 's' : ''}` : `${md.m} ring${md.m > 1 ? 's' : ''}`;
+  }
+  const cymLocked = () => !PRO.on && CYM.start && Date.now() - CYM.start > CYM_DAYS * DAY;
+  const cymDaysLeft = () => !CYM.start ? CYM_DAYS : Math.max(0, Math.ceil((CYM.start + CYM_DAYS * DAY - Date.now()) / DAY));
+  function cymStep(n) {
+    const G = CYM.G, u = CYM.grid, P = CYM.pts, sq = CYM.plate === 'square';
+    for (let s = 0; s < n; s++) for (let i = 0; i < P.length; i += 2) {
+      let x = P[i], y = P[i + 1];
+      const gi = Math.min(G - 1, Math.max(0, (x + 1) / 2 * G | 0)), gj = Math.min(G - 1, Math.max(0, (y + 1) / 2 * G | 0));
+      const a = u[gj * G + gi], kick = .05 * Math.min(1, a * 3.5) + .0005;   // shaking throws grains off anything that moves; only the still lines keep them
+      x += (Math.random() - .5) * kick; y += (Math.random() - .5) * kick;
+      if (sq) { x = Math.max(-.985, Math.min(.985, x)); y = Math.max(-.985, Math.min(.985, y)); }
+      else { const r = Math.hypot(x, y); if (r > .975) { x *= .975 / r; y *= .975 / r; } else if (r < .05) { x += (x || .01) * .5; y += (y || .01) * .5; } }
+      P[i] = x; P[i + 1] = y;
+    }
+  }
+  function cymDraw() {
+    const cv = $('cymCanvas'); if (!cv) return; const g = cv.getContext('2d'), W = cv.width, sq = CYM.plate === 'square', P = CYM.pts;
+    g.clearRect(0, 0, W, W);
+    g.fillStyle = '#1b2026'; g.beginPath(); if (sq) g.rect(W * .01, W * .01, W * .98, W * .98); else g.arc(W / 2, W / 2, W * .495, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = Math.max(1, W / 300); g.stroke();
+    g.fillStyle = '#e9d29a'; const d = Math.max(1, W / 340);
+    for (let i = 0; i < P.length; i += 2) g.fillRect((P[i] + 1) / 2 * W - d / 2, (P[i + 1] + 1) / 2 * W - d / 2, d, d);
+    if (!sq) { g.fillStyle = '#7d8088'; g.beginPath(); g.arc(W / 2, W / 2, W * .022, 0, Math.PI * 2); g.fill(); }
+  }
+  function cymUpdate(force) {
+    const f = Math.round((st.L.f || 200) * 10) / 10, key = CYM.plate + '|' + f;
+    if (!force && key === CYM.key) return false;
+    CYM.f = f; CYM.key = key; cymField();
+    const lab = $('cymLabel'); if (lab) lab.textContent = `Left ear ${f} Hz · ${CYM.label}`;
+    return true;
+  }
+  function cymLoop(t) {
+    CYM.raf = 0;
+    if (!CYM.vis || document.hidden || cymLocked()) return;
+    if (t - CYM.last > 30) { CYM.last = t; cymUpdate(); cymStep(3); cymDraw(); }
+    CYM.raf = requestAnimationFrame(cymLoop);
+  }
+  function cymKick() { if (!CYM.raf && CYM.vis && !cymLocked()) CYM.raf = requestAnimationFrame(cymLoop); }
+  function renderCym() {
+    const c = $('cymCard'); if (!c) return;
+    const locked = cymLocked(), left = cymDaysLeft();
+    const pill = PRO.on ? '' : locked ? '<span class="pro-pill">Pro</span>' : `<span class="pro-pill">Free trial · ${left} day${left === 1 ? '' : 's'} left</span>`;
+    c.innerHTML = `<div class="row"><span class="label">Cymatics</span>${pill}</div>
+      <p class="hint" style="margin:6px 0 10px">The sand pattern your tone would shake onto a vibrating plate. Change the frequency and watch the sand move.</p>
+      <div class="cym-wrap"><canvas id="cymCanvas" aria-label="Sand pattern for the current tone" role="img"></canvas>
+      ${locked ? '<div class="cym-lock"><b>Your 3-day Cymatics trial has ended</b><span>Unlock it, and everything else in Pro, for good.</span><button class="btn" id="cymUnlock">Unlock with Pro</button></div>' : ''}</div>
+      <p class="hint" id="cymLabel" style="text-align:center;margin-top:8px"></p>
+      <div class="seg seg2" id="cymPlate"><button data-v="round" aria-pressed="${CYM.plate === 'round'}">Round plate</button><button data-v="square" aria-pressed="${CYM.plate === 'square'}">Square plate</button></div>
+      <p class="hint" style="margin-top:8px">A plate's pattern for this tone, drawn from plate physics. Real plates of other sizes show each pattern at other frequencies.</p>`;
+    const cv = $('cymCanvas'), W = Math.round(Math.min(c.clientWidth - 40, 520) * Math.min(2, window.devicePixelRatio || 1));
+    cv.width = cv.height = Math.max(200, W);
+    if (!CYM.pts) { const n = 4200, P = new Float32Array(n * 2); for (let i = 0; i < n * 2; i += 2) { let x, y; do { x = Math.random() * 2 - 1; y = Math.random() * 2 - 1; } while (Math.hypot(x, y) > .97); P[i] = x; P[i + 1] = y; } CYM.pts = P; }
+    cymUpdate(true); cymStep(locked || matchMedia('(prefers-reduced-motion: reduce)').matches ? 260 : 6); cymDraw();
+    c.querySelectorAll('#cymPlate button').forEach(b => b.addEventListener('click', () => {
+      CYM.plate = b.dataset.v; store.set('twintone.cymPlate', CYM.plate);
+      if (CYM.plate === 'square') for (let i = 0; i < CYM.pts.length; i += 2) { CYM.pts[i] = Math.random() * 1.9 - .95; CYM.pts[i + 1] = Math.random() * 1.9 - .95; }
+      renderCym(); cymKick();
+    }));
+    const un = $('cymUnlock'); if (un) un.addEventListener('click', () => openPro('cymatics'));
+    if (!CYM.obs && window.IntersectionObserver) {
+      CYM.obs = new IntersectionObserver(es => { CYM.vis = es.some(e => e.isIntersecting);
+        if (CYM.vis && !CYM.start && !PRO.on) { CYM.start = Date.now(); store.set('twintone.cymStart', CYM.start); }   // the trial starts the first time it's seen
+        cymKick(); }, { threshold: .25 });
+      CYM.obs.observe(c);
+    } else if (!window.IntersectionObserver) { CYM.vis = true; cymKick(); }
+  }
+
   /* ---------- save as audio file ---------- */
   // Rendered in JavaScript sample by sample (not Web Audio) so long files never break
   // phase between chunks, then encoded as MP3 (lamejs, loaded only when needed) or WAV.
@@ -2392,14 +2493,15 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     speaker: { free: 3, name: 'Speaker modes', tryWord: 'speaker listen', desc: 'Pulse and Blend modes for the car or a room, no headphones needed.' },
     blind: { free: 2, name: 'Blind tests', tryWord: 'blind test', desc: 'Find out whether a frequency really works for you.' },
     drums: { free: 2, name: 'Drum kits', tryWord: 'drum listen', desc: 'Boom bap, palo, hand drums, shaman drum, heartbeat and temple bowls under your tones.' },
-    bells: { free: 2, name: 'Bells', tryWord: 'bell listen', desc: 'Church bell, temple bell, singing bowl and chime, tuned to your tone.' }
+    bells: { free: 2, name: 'Bells', tryWord: 'bell listen', desc: 'Church bell, temple bell, singing bowl and chime, tuned to your tone.' },
+    cymatics: { free: 0, trial: 3, name: 'Cymatics', tryWord: 'trial', desc: 'Live sand patterns for the tone you play.' }
   };
   const Cap = window.Capacitor, NATIVE = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.registerPlugin);
   const Store = NATIVE ? Cap.registerPlugin('NativePurchases') : null;
   const PRO = { on: store.get('twintone.pro', false) === true, price: '$4.99', found: false, busy: false, err: '', spentThisOpen: {} };
   const tries = () => store.get('twintone.tries', {}) || {};
   const triesLeft = k => Math.max(0, PRO_FEATS[k].free - (tries()[k] || 0));
-  function setPro(v) { PRO.on = !!v; store.set('twintone.pro', PRO.on); if (sheetKind === 'pro') openPro(); renderDrums(); renderBells_(); }
+  function setPro(v) { PRO.on = !!v; store.set('twintone.pro', PRO.on); if (sheetKind === 'pro') openPro(); renderDrums(); renderBells_(); renderCym(); cymKick(); }
   const owns = list => (list || []).some(x => (x.productIdentifier || x.productId) === PRODUCT);
   async function loadProduct() {
     try {
@@ -2462,9 +2564,9 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     openSheet('pro', `<div class="sheet-head"><span style="min-width:60px"></span><h2>TwinTone Pro</h2><button data-close>${PRO.on ? 'Done' : 'Not now'}</button></div>
       <div class="pro-hero">
         <b>${PRO.on ? 'Pro is unlocked' : 'Pay once. Yours forever.'}</b>
-        <span>${PRO.on ? 'Thank you for supporting TwinTone. Everything below is yours.' : w ? `You've used your free ${w.tryWord}${w.free > 1 ? 's' : ''}. Unlock it, and everything else below, for good.` : 'No subscription, no ads. One purchase unlocks everything below, on every device with your Apple ID.'}</span>
+        <span>${PRO.on ? 'Thank you for supporting TwinTone. Everything below is yours.' : w && w.trial ? `Your ${w.trial}-day ${w.name} trial has ended. Unlock it, and everything else below, for good.` : w ? `You've used your free ${w.tryWord}${w.free > 1 ? 's' : ''}. Unlock it, and everything else below, for good.` : 'No subscription, no ads. One purchase unlocks everything below, on every device with your Apple ID.'}</span>
       </div>
-      <div class="list">${Object.entries(PRO_FEATS).map(([k, f]) => `<div class="pro-row"><span class="pro-tick">${PRO.on || !triesLeft(k) ? '✓' : triesLeft(k)}</span><span><b>${f.name}</b><span class="s">${f.desc}${PRO.on ? '' : ` ${triesLeft(k) ? `${triesLeft(k)} free ${f.tryWord}${triesLeft(k) > 1 ? 's' : ''} left.` : 'Free tries used.'}`}</span></span></div>`).join('')}</div>
+      <div class="list">${Object.entries(PRO_FEATS).map(([k, f]) => `<div class="pro-row"><span class="pro-tick">${PRO.on ? '✓' : f.trial ? (cymLocked() ? '✓' : cymDaysLeft()) : !triesLeft(k) ? '✓' : triesLeft(k)}</span><span><b>${f.name}</b><span class="s">${f.desc}${PRO.on ? '' : f.trial ? (cymLocked() ? ' Free trial ended.' : ` Free for ${cymDaysLeft()} more day${cymDaysLeft() === 1 ? '' : 's'}.`) : ` ${triesLeft(k) ? `${triesLeft(k)} free ${f.tryWord}${triesLeft(k) > 1 ? 's' : ''} left.` : 'Free tries used.'}`}</span></span></div>`).join('')}</div>
       <p class="hint" style="margin:10px 2px 0">Always free: the tone generator, beats and popular tones, the frequency guide, presets, the sleep timer and the built-in sessions.</p>
       ${msg ? `<p class="toast">${esc(msg)}</p>` : ''}
       ${PRO.on ? '' : `<button class="btn" id="proBuy" style="width:100%;margin-top:14px;min-height:52px;font-size:17px"${PRO.busy ? ' disabled' : ''}>${NATIVE ? `Unlock Pro · ${esc(PRO.price)}` : 'Get the iPhone app'}</button>
@@ -2593,7 +2695,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   $('sessBrowse').addEventListener('click', () => openSessions());
   $('sessCreate').addEventListener('click', () => openEditor(newDraft(), null));
   renderQuick();
-  renderMusic(); renderDrums(); renderBells_(); renderExport();
+  renderMusic(); renderDrums(); renderBells_(); renderCym(); renderExport();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) cymKick(); });
   if (BEL.on) rebuildBells(true);
   if (DRM.on) rebuildDrums(true);
   document.querySelectorAll('#modeSeg [data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
