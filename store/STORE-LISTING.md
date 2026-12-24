@@ -21,6 +21,9 @@ Free to use. Unlock Pro once for $4.99: no subscription, no ads, no account. Wor
 
 TwinTone plays a separate tone in each ear. When the two tones are close together, you hear a slow pulse between them called a binaural beat. Free to use, with one optional Pro unlock you pay for once. No subscription, no ads, no account. Works offline.
 
+Made for you:
+• One-tap mixes for Study, Focus, Relax, Calm, Meditate and Sleep. Each sets the beat, the tone and a background sound, ready to tweak.
+
 Build exactly the sound you want:
 • Set each ear from 20 to 20,000 Hz, to a hundredth of a hertz. Tap any number to type it, or nudge it up and down.
 • Beat buttons for delta, theta (4, 6 and 7 Hz), alpha, beta and gamma.
@@ -52,7 +55,7 @@ Bells:
 • A church bell, temple bell, singing bowl or chime that rings under your tones. Tune it to your own tone or to 432, 528 or 963 Hz, choose how often it rings, and add church echo.
 
 Cymatics:
-• Watch the sand pattern your tone would shake onto a vibrating plate, round or square. Change the frequency and the sand moves into a new shape. Free for 3 days, then part of Pro.
+• Watch the pattern your tone would make on a vibrating plate, as sand, rippling water or glowing light, on a round or square plate. Change the frequency and it moves into a new shape. Free for 3 days, then part of Pro.
 
 Test it yourself:
 • A blind test plays the real session or a no-beat version without telling you which. Rate how you feel before and after, and see your own results over time.
