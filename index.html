@@ -276,6 +276,21 @@ input[type=range]:disabled { opacity: .35; }
 .kits button b { font-size: 15px; }
 .kits button span { font-size: 12px; color: var(--muted); font-weight: 600; line-height: 1.25; }
 .kits button[aria-pressed="true"] { border-color: var(--right); background: rgba(240,118,91,.14); }
+.mixes { display: flex; flex-direction: column; gap: 10px; }
+.mix { display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-height: 66px; border-radius: 16px; background: linear-gradient(135deg, var(--g1), var(--g2)); color: #fff; text-align: left; border: 1.5px solid transparent; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.mix[aria-pressed="true"] { border-color: rgba(255,255,255,.9); }
+.mix-ic { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.55); display: grid; place-items: center; }
+.mix-t { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; } .mix-t b { font-size: 17px; } .mix-t span { font-size: 12.5px; font-weight: 600; opacity: .88; }
+.mix-pl { flex: none; width: 34px; height: 34px; display: grid; place-items: center; }
+.ntiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.nt { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 10px; min-height: 80px; padding: 10px 11px; border-radius: 14px; background: linear-gradient(150deg, var(--g1), var(--g2)); color: #fff; font-size: 14px; font-weight: 700; text-align: left; border: 2px solid transparent; }
+.nt[aria-pressed="true"] { border-color: #fff; }
+.nt-ic { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.5); display: grid; place-items: center; }
+.chip.bchip, .chip.bchip[aria-pressed="true"] { background: linear-gradient(150deg, var(--g1), var(--g2)); color: #fff; }
+.chip.bchip small { color: rgba(255,255,255,.85); }
+.chip.bchip[aria-pressed="true"] small { color: #fff; opacity: .9; }
+.chip.bchip[aria-pressed="true"] { outline: 2px solid #fff; outline-offset: -2px; }
+.b-delta { --g1: #5b6cff; --g2: #2c2a8a; } .b-theta { --g1: #8a5cf0; --g2: #4b2a9e; } .b-alpha { --g1: #3fbf8f; --g2: #1f6b5b; } .b-beta { --g1: #3aa7e8; --g2: #2346a8; } .b-gamma { --g1: #f0a04b; --g2: #b24a2a; }
 .arrange-btn { width: 100%; min-height: 46px; margin: 4px 0 14px; }
 .lay-row { gap: 6px; align-items: center; }
 .lay-mv { width: 40px; height: 36px; border-radius: 10px; background: var(--raised); font-size: 17px; font-weight: 700; }
@@ -362,6 +377,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     </button>
   </header>
 
+  <section class="card" aria-label="Made for you" id="mixCard"></section>
   <section class="card mode-card" aria-label="How you're listening">
     <span class="label">How you're listening</span>
     <div class="seg seg3" id="modeSeg" role="group" aria-label="How you're listening">
@@ -532,7 +548,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   const band = b => { b = Math.abs(b); return b < .01 ? 'None' : b < 4 ? 'Delta' : b < 8 ? 'Theta' : b < 13 ? 'Alpha' : b < 30 ? 'Beta' : b <= 45 ? 'Gamma' : 'Wide'; };
   const beat = () => st.R.f - st.L.f;
   const clock = s => { s = Math.ceil(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}` : `${m}:${String(x).padStart(2,'0')}`; };
-  let saveT; const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => { store.set('twintone.last', { mode: st.mode, L: st.L, R: st.R, noise: st.noise, noiseLevel: st.noiseLevel, master: st.master }); belToneCheck(); }, 300); };
+  let saveT; const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => { store.set('twintone.last', { mode: st.mode, L: st.L, R: st.R, noise: st.noise, noiseLevel: st.noiseLevel, master: st.master }); belToneCheck(); renderMixes(); }, 300); };
 
   /* ---------- audio ---------- */
   let ctx, out, nodes = {}, noiseGain, noiseSrc, noiseBufs = {}, keepAlive;
@@ -824,10 +840,10 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     if (!ctx) build();
     try { if (ctx.state !== 'running') await ctx.resume(); } catch {}
     try { keepAlive && keepAlive.play().catch(() => {}); } catch {}
-    st.playing = true; applyLevel(); startMusic(); startDrums(); startBells(); renderTransport(); mediaSession();
+    st.playing = true; applyLevel(); startMusic(); startDrums(); startBells(); renderTransport(); mediaSession(); renderMixes();
   }
   function pause() {
-    st.playing = false; applyLevel(); stopMusic(.3); stopDrums(.3); stopBells(.3); renderTransport(); mediaSession();
+    st.playing = false; applyLevel(); stopMusic(.3); stopDrums(.3); stopBells(.3); renderTransport(); mediaSession(); renderMixes();
     try { keepAlive && keepAlive.pause(); } catch {}
   }
   const toggle = () => st.playing ? pause() : play();
@@ -2023,7 +2039,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   // virtual plate (round: Bessel modes, scaled so 394 Hz gives 22 spokes and 2 rings; square: classic Chladni figures).
   const JZ = [[2.4048,5.5201,8.6537,11.7915,14.9309],[3.8317,7.0156,10.1735,13.3237,16.4706],[5.1356,8.4172,11.6198,14.7960,17.9598],[6.3802,9.7610,13.0152,16.2235,19.4094],[7.5883,11.0647,14.3725,17.6160,20.8269],[8.7715,12.3386,15.7002,18.9801,22.2178],[9.9361,13.5893,17.0038,20.3208,23.5861],[11.0864,14.8213,18.2876,21.6415,24.9349],[12.2251,16.0378,19.5545,22.9452,26.2668],[13.3543,17.2412,20.8070,24.2339,27.5837],[14.4755,18.4335,22.0470,25.5095,28.8874],[15.5898,19.6160,23.2759,26.7733,30.1791],[16.6982,20.7899,24.4949,28.0267,31.4600],[17.8014,21.9562,25.7051,29.2706,32.7311],[18.9000,23.1158,26.9074,30.5060,33.9932],[19.9944,24.2692,28.1024,31.7334,35.2471],[21.0851,25.4170,29.2909,32.9537,36.4934],[22.1725,26.5598,30.4733,34.1673,37.7327],[23.2568,27.6979,31.6501,35.3747,38.9654],[24.3382,28.8317,32.8218,36.5765,40.1921],[25.4171,29.9616,33.9887,37.7729,41.4131]];
   const CYM_DAYS = 3, DAY = 864e5;
-  const CYM = { off: store.get('twintone.cymOff', false) === true, plate: store.get('twintone.cymPlate', 'round') === 'square' ? 'square' : 'round', start: +store.get('twintone.cymStart', 0) || 0,
+  const CYM = { view: ['water', 'glow'].includes(store.get('twintone.cymView', 'sand')) ? store.get('twintone.cymView', 'sand') : 'sand', off: store.get('twintone.cymOff', false) === true, plate: store.get('twintone.cymPlate', 'round') === 'square' ? 'square' : 'round', start: +store.get('twintone.cymStart', 0) || 0,
     f: 0, key: '', grid: null, G: 120, pts: null, raf: 0, vis: false, last: 0, label: '' };
   const cymRoundModes = (() => { const ref = JZ[11][1] ** 2, out = []; JZ.forEach((zs, n) => zs.forEach((z, m) => out.push({ n, m: m + 1, f: 394 * z * z / ref }))); return out.sort((a, b) => a.f - b.f); })();
   const cymSquareModes = (() => { const out = []; for (let p = 1; p <= 13; p++) for (let q = p + 1; q <= 14; q++) if ((p + q) % 2 === 0) out.push({ p, q, f: 9 * (p * p + q * q) }); return out.sort((a, b) => a.f - b.f); })();
@@ -2043,8 +2059,9 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       else { const r = Math.hypot(x, y); if (r > 1) { v = 0; } else if (r < .13 && md.n >= 3) { v = 1; /* lines crowd together next to the bolt: keep that area clear */ } else { const k = JZ[md.n][md.m - 1], a = besselJ(md.n, k * r), b = besselJ(md.n + 1, k * r); v = a / (Math.sqrt(a * a + b * b) + 1e-6) * Math.cos(md.n * Math.atan2(y, x)); } }
       u[j * G + i] = v; mx = Math.max(mx, Math.abs(v));
     }
-    for (let i = 0; i < u.length; i++) u[i] = Math.abs(u[i] / mx);
-    CYM.grid = u;
+    const sg = new Float32Array(u.length);
+    for (let i = 0; i < u.length; i++) { sg[i] = u[i] / mx; u[i] = Math.abs(sg[i]); }
+    CYM.grid = u; CYM.sg = sg; cymPrepViews();
     const rings = md.m - 1, rt = rings ? `${rings} ring${rings > 1 ? 's' : ''}` : '';
     CYM.label = sq ? `Square plate pattern ${md.p}·${md.q}` : md.n ? `${2 * md.n} spokes` + (rt ? `, ${rt}` : '') : rt || 'Rim only';
   }
@@ -2065,6 +2082,11 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     }
   }
   function cymDraw() {
+    if (CYM.view !== 'sand' && CYM.sg) {
+      (CYM.view === 'water' ? cymWater : cymGlow)(performance.now() / 1000);
+      const cv = $('cymCanvas'), W = cv && cv.width; if (cv && CYM.plate !== 'square') { const g = cv.getContext('2d'); g.fillStyle = '#7d8088'; g.beginPath(); g.arc(W / 2, W / 2, W * .022, 0, Math.PI * 2); g.fill(); }
+      return;
+    }
     const cv = $('cymCanvas'); if (!cv) return; const g = cv.getContext('2d'), W = cv.width, sq = CYM.plate === 'square', P = CYM.pts;
     g.clearRect(0, 0, W, W);
     g.fillStyle = '#1b2026'; g.beginPath(); if (sq) g.rect(W * .01, W * .01, W * .98, W * .98); else g.arc(W / 2, W / 2, W * .495, 0, Math.PI * 2); g.fill();
@@ -2072,6 +2094,59 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     g.fillStyle = '#e9d29a'; const d = Math.max(1, W / 340);
     for (let i = 0; i < P.length; i += 2) g.fillRect((P[i] + 1) / 2 * W - d / 2, (P[i + 1] + 1) / 2 * W - d / 2, d, d);
     if (!sq) { g.fillStyle = '#7d8088'; g.beginPath(); g.arc(W / 2, W / 2, W * .022, 0, Math.PI * 2); g.fill(); }
+  }
+  // ---- cymatics views: Sand (grains), Water (a rippling surface), Glow (the still lines lit up) ----
+  function cymSample(arr, x, y) {
+    const G = CYM.G, fx = Math.min(G - 1.001, Math.max(0, (x + 1) / 2 * G - .5)), fy = Math.min(G - 1.001, Math.max(0, (y + 1) / 2 * G - .5));
+    const i = fx | 0, j = fy | 0, tx = fx - i, ty = fy - j, k = j * G + i;
+    return (arr[k] * (1 - tx) + arr[k + 1] * tx) * (1 - ty) + (arr[k + G] * (1 - tx) + arr[k + G + 1] * tx) * ty;
+  }
+  function cymPrepViews() {                                          // gradients of the signed field, for the water's light
+    const G = CYM.G, s = CYM.sg, gx = new Float32Array(G * G), gy = new Float32Array(G * G);
+    for (let j = 1; j < G - 1; j++) for (let i = 1; i < G - 1; i++) { const k = j * G + i; gx[k] = (s[k + 1] - s[k - 1]) * G / 4; gy[k] = (s[k + G] - s[k - G]) * G / 4; }
+    CYM.gx = gx; CYM.gy = gy; CYM.glowKey = '';
+  }
+  const cymInside = (x, y) => CYM.plate === 'square' ? Math.abs(x) < .985 && Math.abs(y) < .985 : Math.hypot(x, y) < .985;
+  function cymViewCanvas(N) {
+    if (!CYM.off2 || CYM.off2.width !== N) { CYM.off2 = document.createElement('canvas'); CYM.off2.width = CYM.off2.height = N; CYM.img2 = CYM.off2.getContext('2d').createImageData(N, N); }
+    return CYM.img2;
+  }
+  function cymWater(t) {
+    const cv = $('cymCanvas'); if (!cv) return; const g = cv.getContext('2d'), W = cv.width, N = 150, im = cymViewCanvas(N), d = im.data;
+    const ph = reduceMotion() ? .7 : Math.sin(t * 2 * Math.PI * .8), sl = .045 * ph;
+    const Lx = -.45, Ly = -.55, Lz = .7, Hx = Lx, Hy = Ly, Hz = Lz + 1, hn = Math.hypot(Hx, Hy, Hz);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const x = (i + .5) / N * 2 - 1, y = (j + .5) / N * 2 - 1, o = (j * N + i) * 4;
+      if (!cymInside(x, y)) { d[o + 3] = 0; continue; }
+      const h = cymSample(CYM.sg, x, y) * ph, nx = -cymSample(CYM.gx, x, y) * sl, ny = -cymSample(CYM.gy, x, y) * sl, nl = Math.hypot(nx, ny, 1);
+      const dif = Math.max(0, (nx * Lx + ny * Ly + Lz) / nl), sp = Math.pow(Math.max(0, (nx * Hx + ny * Hy + Hz) / (nl * hn)), 60);
+      d[o] = Math.min(255, 6 + 30 * dif + 40 * Math.max(0, h) + 235 * sp);
+      d[o + 1] = Math.min(255, 34 + 110 * dif + 60 * Math.max(0, h) + 240 * sp);
+      d[o + 2] = Math.min(255, 52 + 140 * dif + 50 * Math.max(0, h) + 255 * sp); d[o + 3] = 255;
+    }
+    CYM.off2.getContext('2d').putImageData(im, 0, 0);
+    g.clearRect(0, 0, W, W); g.imageSmoothingEnabled = true; g.save(); g.beginPath();
+    if (CYM.plate === 'square') g.rect(W * .01, W * .01, W * .98, W * .98); else g.arc(W / 2, W / 2, W * .495, 0, Math.PI * 2);
+    g.clip(); g.drawImage(CYM.off2, 0, 0, W, W); g.restore();
+    g.strokeStyle = 'rgba(160,220,255,.25)'; g.lineWidth = Math.max(1, W / 300); g.beginPath();
+    if (CYM.plate === 'square') g.rect(W * .01, W * .01, W * .98, W * .98); else g.arc(W / 2, W / 2, W * .495, 0, Math.PI * 2); g.stroke();
+  }
+  function cymGlow(t) {
+    const cv = $('cymCanvas'); if (!cv) return; const g = cv.getContext('2d'), W = cv.width, N = 220;
+    if (CYM.glowKey !== CYM.key) {
+      const im = cymViewCanvas(N), d = im.data;
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const x = (i + .5) / N * 2 - 1, y = (j + .5) / N * 2 - 1, o = (j * N + i) * 4;
+        if (!cymInside(x, y)) { d[o + 3] = 0; continue; }
+        const a = Math.abs(cymSample(CYM.sg, x, y)), core = Math.exp(-a / .03), halo = Math.exp(-a / .14), r = Math.hypot(x, y);
+        d[o] = Math.min(255, 10 + 120 * halo + 200 * core + 30 * (1 - r)); d[o + 1] = Math.min(255, 14 + 170 * halo + 225 * core); d[o + 2] = Math.min(255, 24 + 200 * halo + 230 * core); d[o + 3] = 255;
+      }
+      CYM.off2.getContext('2d').putImageData(im, 0, 0); CYM.glowKey = CYM.key;
+    }
+    g.clearRect(0, 0, W, W); g.save(); g.beginPath();
+    if (CYM.plate === 'square') g.rect(W * .01, W * .01, W * .98, W * .98); else g.arc(W / 2, W / 2, W * .495, 0, Math.PI * 2);
+    g.clip(); g.fillStyle = '#05080e'; g.fillRect(0, 0, W, W);
+    g.globalAlpha = reduceMotion() ? 1 : .82 + .18 * Math.sin(t * 2 * Math.PI * .35); g.drawImage(CYM.off2, 0, 0, W, W); g.globalAlpha = 1; g.restore();
   }
   function cymUpdate(force) {
     const f = Math.round((st.L.f || 200) * 10) / 10, key = CYM.plate + '|' + f;
@@ -2083,7 +2158,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   function cymLoop(t) {
     CYM.raf = 0;
     if (!CYM.vis || document.hidden || cymLocked() || CYM.off) return;
-    if (t - CYM.last > 30) { CYM.last = t; cymUpdate(); cymStep(3); cymDraw(); }
+    if (t - CYM.last > 30) { CYM.last = t; cymUpdate(); if (CYM.view === 'sand') cymStep(3); cymDraw(); }
     CYM.raf = requestAnimationFrame(cymLoop);
   }
   function cymKick() { if (!CYM.raf && CYM.vis && !cymLocked() && !CYM.off) CYM.raf = requestAnimationFrame(cymLoop); }
@@ -2098,10 +2173,11 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       return;
     }
     c.innerHTML = `<div class="row"><span class="label">Cymatics</span><span style="margin-left:auto"></span>${pill}${sw}</div>
-      <p class="hint" style="margin:6px 0 10px">The sand pattern your tone would shake onto a vibrating plate. Change the frequency and watch the sand move.</p>
+      <p class="hint" style="margin:6px 0 10px">The pattern your tone would make on a vibrating plate, as sand, rippling water or light. Change the frequency and watch it move.</p>
       <div class="cym-wrap"><canvas id="cymCanvas" aria-label="Sand pattern for the current tone" role="img"></canvas>
       ${locked ? '<div class="cym-lock"><b>Your 3-day Cymatics trial has ended</b><span>Unlock it, and everything else in Pro, for good.</span><button class="btn" id="cymUnlock">Unlock with Pro</button></div>' : ''}</div>
       <p class="hint" id="cymLabel" style="text-align:center;margin-top:8px"></p>
+      <div class="seg seg3" id="cymView" style="margin-bottom:8px">${[['sand', 'Sand'], ['water', 'Water'], ['glow', 'Glow']].map(([k, l]) => `<button data-v="${k}" aria-pressed="${CYM.view === k}">${l}</button>`).join('')}</div>
       <div class="seg seg2" id="cymPlate"><button data-v="round" aria-pressed="${CYM.plate === 'round'}">Round plate</button><button data-v="square" aria-pressed="${CYM.plate === 'square'}">Square plate</button></div>
       <p class="hint" style="margin-top:8px">A plate's pattern for this tone, drawn from plate physics. Real plates of other sizes show each pattern at other frequencies.</p>`;
     const cv = $('cymCanvas'), W = Math.round(Math.min(c.clientWidth - 40, 520) * Math.min(2, window.devicePixelRatio || 1));
@@ -2113,6 +2189,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       if (CYM.plate === 'square') for (let i = 0; i < CYM.pts.length; i += 2) { CYM.pts[i] = Math.random() * 1.9 - .95; CYM.pts[i + 1] = Math.random() * 1.9 - .95; }
       renderCym(); cymKick();
     }));
+    c.querySelectorAll('#cymView button').forEach(b => b.addEventListener('click', () => { CYM.view = b.dataset.v; store.set('twintone.cymView', CYM.view); renderCym(); cymKick(); }));
     const un = $('cymUnlock'); if (un) un.addEventListener('click', () => openPro('cymatics'));
     $('cymSw').onclick = () => { CYM.off = true; store.set('twintone.cymOff', true); if (CYM.raf) { cancelAnimationFrame(CYM.raf); CYM.raf = 0; } renderCym(); };
     if (!CYM.obs && window.IntersectionObserver) {
@@ -2126,7 +2203,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
 
   /* ---------- arrange sections ---------- */
   const SECTIONS = [
-    ['mode', "How you're listening", '.mode-card'], ['scope', 'Waveforms', 'section[aria-label="Waveforms"]'], ['cym', 'Cymatics', '#cymCard'],
+    ['mixes', 'Made for you', '#mixCard'], ['mode', "How you're listening", '.mode-card'], ['scope', 'Waveforms', 'section[aria-label="Waveforms"]'], ['cym', 'Cymatics', '#cymCard'],
     ['beat', 'Beat', 'section[aria-label="Beat"]'], ['sess', 'Sessions', 'section[aria-label="Sessions"]'], ['blind', 'Test it yourself', '#blindCard'],
     ['ears', 'Left and right ear', '#ears'], ['noise', 'Background sound', 'section[aria-label="Background sound"]'], ['bells', 'Bells', '#bellCard'],
     ['music', 'Your music', '#musicCard'], ['drums', 'Drums', '#drumCard'], ['export', 'Save as audio file', '#exportCard']
@@ -2154,6 +2231,54 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       [LAY.order[i], LAY.order[j]] = [LAY.order[j], LAY.order[i]]; applyLayout(); openArrange(); const nb = $('sheet').querySelector(`.lay-mv[data-k="${b.dataset.k}"][data-d="${b.dataset.d}"]`); if (nb && !nb.disabled) nb.focus(); });
     sh.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { const k = b.dataset.show, h = LAY.hidden.includes(k); LAY.hidden = h ? LAY.hidden.filter(x => x !== k) : [...LAY.hidden, k]; b.setAttribute('aria-checked', h); applyLayout(); });
     $('layReset').onclick = () => { LAY.order = LAY_DEF.slice(); LAY.hidden = []; applyLayout(); openArrange(); };
+  }
+
+  /* ---------- made-for-you mixes ---------- */
+  const MIX_ICON = {
+    book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/>',
+    bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+    wave: '<path d="M2 9c3 0 3-2.5 6.7-2.5S12 9 15.3 9 19 6.5 22 6.5M2 15c3 0 3-2.5 6.7-2.5S12 15 15.3 15 19 12.5 22 12.5"/>',
+    leaf: '<path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15zM5 19l7-7"/>',
+    flower: '<circle cx="12" cy="12" r="2.6"/><path d="M12 9.4a3 3 0 1 1 3-3 3 3 0 1 1 3 3 3 3 0 1 1-3 3M12 14.6a3 3 0 1 1-3 3 3 3 0 1 1-3-3 3 3 0 1 1 3-3"/>',
+    moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 7 7 0 0 0 20 14.5z"/>',
+    off: '<circle cx="12" cy="12" r="8"/><path d="m6.5 17.5 11-11"/>',
+    noise: '<path d="M2 12h3l2-6 3 12 3-9 2 6 2-3h5"/>',
+    rain: '<path d="M7 15a4.5 4.5 0 1 1 1-8.9A5.5 5.5 0 0 1 18.5 8 3.5 3.5 0 0 1 18 15M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>',
+    storm: '<path d="M7 14a4.5 4.5 0 1 1 1-8.9A5.5 5.5 0 0 1 18.5 7 3.5 3.5 0 0 1 18 14M13 12l-3 5h4l-2 5"/>',
+    wind: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/>',
+    drop: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
+    frog: '<path d="M4 15c0-4 3.5-6 8-6s8 2 8 6c0 2-2 3-8 3s-8-1-8-3z"/><circle cx="8.5" cy="8" r="2"/><circle cx="15.5" cy="8" r="2"/>',
+    bird: '<path d="M3 13c3-4 6-4 9-1 3-3 6-3 9 1M12 12v6"/>',
+    train: '<rect x="6" y="3" width="12" height="13" rx="3"/><path d="M6 10h12M9 20l-2 2M15 20l2 2M9 13h.01M15 13h.01"/>',
+    fire: '<path d="M12 22a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-2 2-3 5-3 8a6 6 0 0 0 6 6z"/>',
+    note: '<path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3zM20 16a3 3 0 1 1-3-3 3 3 0 0 1 3 3z"/>'
+  };
+  const svgI = n => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MIX_ICON[n] || MIX_ICON.note}</svg>`;
+  const MIXES = [
+    { id: 'study', name: 'Study', icon: 'book', left: 200, beat: 10, noise: 'rain', nl: .28, g: ['#5b6cff', '#3a2a9c'] },
+    { id: 'focus', name: 'Focus', icon: 'bolt', left: 220, beat: 16, noise: 'brown', nl: .3, g: ['#3aa7e8', '#2346a8'] },
+    { id: 'relax', name: 'Relax', icon: 'wave', left: 432, beat: 8, noise: 'surf', nl: .35, g: ['#33b8bf', '#1d5f7d'] },
+    { id: 'calm', name: 'Calm', icon: 'leaf', left: 528, beat: 6, noise: 'river', nl: .3, g: ['#46c08a', '#1f6b5b'] },
+    { id: 'meditate', name: 'Meditate', icon: 'flower', left: 396, beat: 4.5, noise: 'birds', nl: .22, g: ['#d651a8', '#7a2ec4'] },
+    { id: 'sleep', name: 'Sleep', icon: 'moon', left: 174, beat: 2.5, noise: 'night', nl: .25, g: ['#5a49d6', '#26195e'] }
+  ];
+  const bandName = b => b < 4 ? 'delta' : b < 8 ? 'theta' : b < 13 ? 'alpha' : b < 30 ? 'beta' : 'gamma';
+  const mixSub = m => `${NOISE[m.noise] ? NOISE[m.noise][0] : ''} · ${m.left} Hz · ${m.beat} Hz ${bandName(m.beat)}`;
+  const mixOn = m => Math.abs(st.L.f - m.left) < .01 && Math.abs(beat() - m.beat) < .01 && st.noise === m.noise;
+  function renderMixes() {
+    const c = $('mixCard'); if (!c) return;
+    c.innerHTML = `<div class="row"><span class="label">Made for you</span></div>
+      <p class="hint" style="margin:6px 0 10px">One tap sets the beat, the tone and a background sound. Change anything after.</p>
+      <div class="mixes">${MIXES.map(m => { const on = mixOn(m), pl = on && st.playing;
+        return `<button class="mix" data-mix="${m.id}" aria-pressed="${on}" style="--g1:${m.g[0]};--g2:${m.g[1]}"><span class="mix-ic">${svgI(m.icon)}</span>
+          <span class="mix-t"><b>${m.name}</b><span>${esc(mixSub(m))}</span></span>
+          <span class="mix-pl" aria-hidden="true">${pl ? '<svg viewBox="0 0 24 24" width="18" height="18"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>'}</span></button>`; }).join('')}</div>`;
+    c.querySelectorAll('[data-mix]').forEach(b => b.addEventListener('click', () => {
+      const m = MIXES.find(x => x.id === b.dataset.mix);
+      if (mixOn(m) && st.playing) { pause(); renderMixes(); return; }
+      applyPreset({ left: m.left, right: m.left + m.beat, noise: m.noise, noiseLevel: m.nl });
+      if (!st.playing) play(); setTimeout(renderMixes, 50);
+    }));
   }
 
   /* ---------- save as audio file ---------- */
@@ -2772,7 +2897,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   $('sessBrowse').addEventListener('click', () => openSessions());
   $('sessCreate').addEventListener('click', () => openEditor(newDraft(), null));
   renderQuick();
-  renderMusic(); renderDrums(); renderBells_(); renderCym(); renderExport();
+  renderMusic(); renderDrums(); renderBells_(); renderCym(); renderExport(); renderMixes();
   applyLayout(); $('arrangeBottom').onclick = openArrange;
   document.addEventListener('visibilitychange', () => { if (!document.hidden) cymKick(); });
   if (BEL.on) rebuildBells(true);
@@ -2783,12 +2908,17 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   proInit();
   if (SKY.on) { document.documentElement.classList.add('galaxy'); requestAnimationFrame(() => { const c = $('skyBg'); skyW = c.clientWidth; skyH = c.clientHeight; skyBuild(); skyStart(); }); }
   restoreMusic();
-  $('chips').innerHTML = QUICK.map(([n, v]) => `<button class="chip" data-v="${v}" aria-pressed="false" aria-label="${n} ${v} hertz"><b>${fmt(v)}</b><small>${n}</small></button>`).join('');
+  $('chips').innerHTML = QUICK.map(([n, v]) => `<button class="chip bchip b-${n.toLowerCase()}" data-v="${v}" aria-pressed="false" aria-label="${n} ${v} hertz"><b>${fmt(v)}</b><small>${({ Delta: 'δ', Theta: 'θ', Alpha: 'α', Beta: 'β', Gamma: 'γ' })[n] || ''} ${n}</small></button>`).join('');
   document.querySelectorAll('#chips .chip').forEach(c => c.addEventListener('click', () => setBeat(+c.dataset.v)));
   $('beatSlider').addEventListener('input', e => setBeat(+e.target.value));
   $('carrier').addEventListener('input', e => setCarrier(Math.round(CMIN * Math.pow(CMAX / CMIN, e.target.value / 1000))));
+  const NICON = { off: 'off', white: 'noise', pink: 'noise', brown: 'noise', surf: 'wave', rain: 'rain', storm: 'storm', wind: 'wind', river: 'drop', coqui: 'frog', birds: 'bird', train: 'train', fire: 'fire', night: 'moon' };
+  const NCOL = { off: ['#3a4650', '#222b31'], white: ['#7d8a97', '#3e4852'], pink: ['#e0569a', '#8a2a63'], brown: ['#a8683a', '#5a3218'], surf: ['#33b8bf', '#1d5f7d'], rain: ['#4f7cff', '#2a3f9e'],
+    storm: ['#5b5fa8', '#252859'], wind: ['#6aa7b8', '#2f5866'], river: ['#3aa7e8', '#1f5aa0'], coqui: ['#46c08a', '#1f6b4b'], birds: ['#8bc34a', '#3d6b1f'], train: ['#9a7a5a', '#4a3524'], fire: ['#f08a3a', '#9a3418'], night: ['#5a49d6', '#26195e'] };
   function renderNoiseSeg() {
-    $('noiseSeg').innerHTML = Object.entries(NOISE).map(([k, [l]]) => `<button data-n="${k}" aria-pressed="${k === st.noise}">${esc(l)}</button>`).join('');
+    const box = $('noiseSeg'); box.className = 'ntiles';
+    box.innerHTML = Object.entries(NOISE).map(([k, [l]]) => { const c = NCOL[k] || ['#6a4fd0', '#33236e'];
+      return `<button class="nt" data-n="${k}" aria-pressed="${k === st.noise}" style="--g1:${c[0]};--g2:${c[1]}"><span class="nt-ic">${svgI(NICON[k] || 'note')}</span><span>${esc(l)}</span></button>`; }).join('');
     document.querySelectorAll('#noiseSeg button').forEach(b => b.addEventListener('click', () => setNoise(b.dataset.n)));
   }
   renderNoiseSeg();
