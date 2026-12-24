@@ -291,6 +291,9 @@ input[type=range]:disabled { opacity: .35; }
 .chip.bchip[aria-pressed="true"] small { color: #fff; opacity: .9; }
 .chip.bchip[aria-pressed="true"] { outline: 2px solid #fff; outline-offset: -2px; }
 .b-delta { --g1: #5b6cff; --g2: #2c2a8a; } .b-theta { --g1: #8a5cf0; --g2: #4b2a9e; } .b-alpha { --g1: #3fbf8f; --g2: #1f6b5b; } .b-beta { --g1: #3aa7e8; --g2: #2346a8; } .b-gamma { --g1: #f0a04b; --g2: #b24a2a; }
+.ear-sweep { margin: 6px 0 10px; }
+.ear-sweep input { width: 100%; }
+.sweep-scale { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 700; color: var(--muted); margin-top: 2px; padding: 0 2px; }
 .arrange-btn { width: 100%; min-height: 46px; margin: 4px 0 14px; }
 .lay-row { gap: 6px; align-items: center; }
 .lay-mv { width: 40px; height: 36px; border-radius: 10px; background: var(--raised); font-size: 17px; font-weight: 700; }
@@ -543,6 +546,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   let custom = store.get('twintone.presets', []);
 
   const clamp = f => Math.min(MAX, Math.max(MIN, f));
+  const sweepToHz = v => { const f = MIN * Math.pow(MAX / MIN, v / 1000); return f < 100 ? Math.round(f * 10) / 10 : Math.round(f); };
+  const hzToSweep = f => Math.round(1000 * Math.log(clamp(f) / MIN) / Math.log(MAX / MIN));
   const r2 = f => Math.round(f * 100) / 100;
   const fmt = v => (Math.round(v * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
   const band = b => { b = Math.abs(b); return b < .01 ? 'None' : b < 4 ? 'Delta' : b < 8 ? 'Theta' : b < 13 ? 'Alpha' : b < 30 ? 'Beta' : b <= 45 ? 'Gamma' : 'Wide'; };
@@ -895,6 +900,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   function renderFreqs() {
     const b = beat();
     $('rdL').textContent = fmt(st.L.f); $('rdR').textContent = fmt(st.R.f);
+    ['L', 'R'].forEach(ch => { const sw = $('sweep' + ch); if (sw && document.activeElement !== sw) { sw.value = hzToSweep(st[ch].f); paintRange(sw); } else if (sw) paintRange(sw); });
     $('rdBeat').textContent = `${fmt(Math.abs(b))} Hz · ${band(b)}`;
     $('band').textContent = band(b);
     { const bi = $('beatIn'); if (document.activeElement !== bi) bi.value = fmt(Math.abs(b)).replace(/,/g, ''); sizeBeat(); }
@@ -935,6 +941,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
         <div class="ear-head"><span class="dot"></span>${ch === 'L' ? 'Left' : 'Right'} ear
           <button id="mute${ch}" aria-pressed="${st[ch].mute}" aria-label="Mute ${ch === 'L' ? 'left' : 'right'} ear">${st[ch].mute ? SPK_OFF : SPK}</button></div>
         <label class="freq"><input id="freq${ch}" type="text" inputmode="decimal" autocomplete="off" aria-label="${ch === 'L' ? 'Left' : 'Right'} frequency in hertz"><span>Hz</span></label>
+        <div class="ear-sweep"><input type="range" id="sweep${ch}" min="0" max="1000" step="1" aria-label="${ch === 'L' ? 'Left' : 'Right'} frequency, 20 to 20,000 hertz" style="--c: var(--${ch === 'L' ? 'left' : 'right'})">
+          <div class="sweep-scale"><span>20 Hz</span><span>200</span><span>2k</span><span>20k</span></div></div>
         <div class="nudge" data-ch="${ch}"><button data-d="-1">−1</button><button data-d="-0.1">−.1</button><button data-d="0.1">+.1</button><button data-d="1">+1</button></div>
         <div class="wave-sel"><svg class="glyph" id="glyph${ch}" viewBox="0 0 26 12"></svg>
           <select id="wave${ch}" aria-label="${ch === 'L' ? 'Left' : 'Right'} waveform">${WAVES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
@@ -948,6 +956,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       inp.addEventListener('change', () => { const v = parseFloat(inp.value.replace(/,/g, '')); setFreq(ch, isNaN(v) ? st[ch].f : v); inp.value = fmt(st[ch].f).replace(/,/g, ''); });
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
       inp.addEventListener('blur', () => { inp.value = fmt(st[ch].f).replace(/,/g, ''); });
+      $('sweep' + ch).addEventListener('input', e => setFreq(ch, sweepToHz(+e.target.value)));
       document.querySelectorAll(`.nudge[data-ch="${ch}"] button`).forEach(b => b.addEventListener('click', () => setFreq(ch, st[ch].f + parseFloat(b.dataset.d))));
       $('wave' + ch).addEventListener('change', e => setWave(ch, e.target.value));
       const lv = $('lvl' + ch);
