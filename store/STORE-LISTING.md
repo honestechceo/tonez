@@ -41,7 +41,8 @@ Make it yours:
 • Save any session or setup as an MP3 or WAV file to play anywhere.
 • Real recorded background sounds: ocean surf, rain, thunderstorm, wind, river, coquí frogs, birdsong, night crickets, a train ride and a crackling fire. Plus white, pink or brown noise. New sounds are added over time, free.
 • Sleep timer with a gentle fade-out, and saved presets.
-• A live galaxy background with shooting stars (you can turn it off).
+• A live galaxy background with shooting stars, or warp-speed stars that pulse with your beat (or turn it off).
+• Arrange the screen your way: move sections up or down and hide the ones you don't use.
 
 Drum kits:
 • Six drum loops to play under your tones: boom bap, Afro-Dominican palo drums, West African-style hand drums, a shaman frame drum you can match to your beat, a heartbeat, and a temple drum with singing bowls.
