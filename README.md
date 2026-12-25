@@ -11,3 +11,16 @@ The same page is built into an iPhone app by GitHub Actions (`.github/workflows/
 - Website: https://honestechceo.github.io/tonez/
 - Privacy: https://honestechceo.github.io/tonez/privacy.html
 - Support: https://honestechceo.github.io/tonez/support.html
+
+
+## Live updates (iPhone app)
+
+Small fixes can reach phones without an App Store review:
+
+1. Merge the fix to `main` as usual.
+2. Run **Actions → Publish live update** (or `gh workflow run live.yml -f note="what it fixes"`).
+   It builds the app page exactly like the App Store build and publishes `live/index.html` and `live/manifest.json` to GitHub Pages.
+3. Phones download it the next time TwinTone opens. They check the size, SHA-256, build marker and that the code parses, then switch on the following launch.
+   If it doesn't start within 6 seconds, the app marks it bad and goes back to its built-in copy.
+
+Only use this for fixes and small improvements. New features, and anything needing native changes (purchases, audio session, files, new bundled files), still go through App Store review. `minShell` in the manifest is the app version the update was built for, so phones with an older App Store version ignore it.

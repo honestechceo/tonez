@@ -2291,6 +2291,35 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     }));
   }
 
+
+  /* ---------- live updates (iPhone app only) ---------- */
+  // Fixes can reach phones without an App Store update: a published copy of this page (live/index.html on the
+  // website) is downloaded, checked (size, SHA-256, a build marker, and that its code parses) and saved. The boot
+  // script at the top of the page switches to it on the next launch. If it ever fails to start, the app goes back to
+  // the built-in copy. Native parts (purchases, audio session, files) can't change this way: a live copy that needs a
+  // newer app shell (minShell) waits until the App Store update is installed.
+  async function liveCheck() {
+    if (!document.documentElement.classList.contains('native') || !window.__TT_SHELL) return;
+    try {
+      const cur = Math.max(window.__liveStamp || 0, window.__TT_STAMP || 0), hour = Math.floor(Date.now() / 36e5);
+      const r = await fetch(SND_BASE + 'live/manifest.json?h=' + hour, { cache: 'no-store' }); if (!r.ok) return;
+      const m = await r.json(); if (!m || !(m.stamp > cur) || typeof m.sha256 !== 'string') return;
+      const ver = a => String(a || '0').split('.').map(Number), newer = (a, b) => { a = ver(a); b = ver(b); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); return false; };
+      if (newer(m.minShell, window.__TT_SHELL)) return;
+      const saved = JSON.parse(localStorage.getItem('twintone.live') || 'null'); if (saved && saved.stamp === m.stamp) return;
+      if ((localStorage.getItem('twintone.liveBad') || '').includes(',' + m.stamp + ',')) return;
+      const h = await (await fetch(SND_BASE + 'live/index.html?s=' + m.stamp, { cache: 'no-store' })).text();
+      if (h.length !== m.size || !h.includes('<!-- twintone-live-build ' + m.stamp + ' -->')) return;
+      if (window.crypto && crypto.subtle) {
+        const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(h));
+        if ([...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join('') !== m.sha256) return;
+      }
+      const main = [...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x => x[1]).sort((a, b) => b.length - a.length)[0];
+      new Function(main);                                              // throws if the code doesn't parse
+      localStorage.setItem('twintone.live', JSON.stringify({ stamp: m.stamp, minShell: m.minShell, html: h }));
+    } catch {}
+  }
+
   /* ---------- save as audio file ---------- */
   // Rendered in JavaScript sample by sample (not Web Audio) so long files never break
   // phase between chunks, then encoded as MP3 (lamejs, loaded only when needed) or WAV.
@@ -2908,6 +2937,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   $('sessCreate').addEventListener('click', () => openEditor(newDraft(), null));
   renderQuick();
   renderMusic(); renderDrums(); renderBells_(); renderCym(); renderExport(); renderMixes();
+  try { if (window.__liveStamp) localStorage.setItem('twintone.liveOk', String(window.__liveStamp)); } catch {}   // this copy started fine
+  setTimeout(liveCheck, 4000);
   applyLayout(); $('arrangeBottom').onclick = openArrange;
   document.addEventListener('visibilitychange', () => { if (!document.hidden) cymKick(); });
   if (BEL.on) rebuildBells(true);
