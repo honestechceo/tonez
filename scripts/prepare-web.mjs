@@ -34,10 +34,27 @@ const appCss = (await readFile(join(root, 'app/app.css'), 'utf8')).replace(/\/\*
 // iPhone app: no double-tap or pinch zoom, like a native app.
 html = html.replace('width=device-width,initial-scale=1,viewport-fit=cover', 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover');
 if (!html.includes('user-scalable=no')) throw new Error('viewport not patched');
-html = html.replace('<head>', `<head><script>document.documentElement.classList.add('native')</script><script src="capacitor.js"></script><script src="native.js"></script><style id="app-css">${appCss}</style>`);
+// Live updates. STAMP identifies this web build, SHELL the app shell it was built for. The boot script runs first:
+// if a newer, verified live copy is saved on the phone (see liveCheck in index.html), it replaces this page with it.
+// A live copy that failed to start last time is marked bad and skipped, so the app falls back to this built-in one.
+const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+const STAMP = Number(process.env.LIVE_STAMP) || Math.floor(Date.now() / 1000), SHELL = pkg.version;
+const boot = `<script>(function(){var S=${JSON.stringify(SHELL)},B=${STAMP};window.__TT_SHELL=window.__TT_SHELL||S;window.__TT_STAMP=B;
+try{var L=localStorage,j=JSON.parse(L.getItem('twintone.live')||'null');if(!j||!j.html||!(j.stamp>B))return;
+var v=function(a){return String(a||'0').split('.').map(Number)},c=function(a,b){a=v(a);b=v(b);for(var i=0;i<3;i++){if((a[i]||0)!==(b[i]||0))return (a[i]||0)-(b[i]||0)}return 0};
+if(c(j.minShell,window.__TT_SHELL)>0)return;var bad=L.getItem('twintone.liveBad')||'';if(bad.indexOf(','+j.stamp+',')>=0)return;
+if(L.getItem('twintone.liveBoot')===String(j.stamp)&&L.getItem('twintone.liveOk')!==String(j.stamp)){L.setItem('twintone.liveBad',bad+','+j.stamp+',');return}
+L.setItem('twintone.liveBoot',String(j.stamp));window.__liveStamp=j.stamp;window.__liveTakeover=1;
+document.addEventListener('DOMContentLoaded',function(){setTimeout(function(){window.__liveTakeover=0;
+// watchdog: if the live copy hasn't started in 6 s, mark it bad and reload the built-in copy right away
+setTimeout(function(){try{if(L.getItem('twintone.liveOk')!==String(j.stamp)){L.setItem('twintone.liveBad',(L.getItem('twintone.liveBad')||'')+','+j.stamp+',');location.reload()}}catch(e){}},6000);
+document.open();document.write(j.html);document.close()},0)})}catch(e){}})();</script>`;
+html = html.replace('<head>', `<head>${boot}<!-- twintone-live-build ${STAMP} --><script>document.documentElement.classList.add('native')</script><script src="capacitor.js"></script><script src="native.js"></script><style id="app-css">${appCss}</style>`);
 { const n = (html.match(/(['"])(sounds|music)\/[\w-]+\.mp3\1/g) || []).length;
   if (n < 8) throw new Error('prepare-web: expected the bundled audio paths, found ' + n);
   html = html.replace(/(['"])((?:sounds|music)\/[\w-]+)\.mp3\1/g, '$1$2.bin$1'); }
+{ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]; const main = scripts.sort((x, y) => y[1].length - x[1].length)[0];
+  html = html.replace(main[0], '<script>if (window.__liveTakeover) throw "TwinTone live copy takes over";' + main[1] + '</script>'); }
 if (/fonts\.googleapis|cdn\.jsdelivr/.test(html)) throw new Error('prepare-web: an online-only link is still in index.html');
 await writeFile(join(dest, 'index.html'), html);
 console.log('www/ ready for the iPhone app (MP3 maker bundled, share sheet added)');

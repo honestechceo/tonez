@@ -1,0 +1,37 @@
+# Publishes a live update: the iPhone app's page, built exactly like the App Store build, to live/ on GitHub Pages.
+# Run it by hand only, for fixes and small improvements. New features still go through App Store review.
+name: Publish live update
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: What this update fixes
+        required: true
+permissions:
+  contents: write
+concurrency: { group: live, cancel-in-progress: false }
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm ci || npm install
+      - name: Build the app page
+        run: LIVE_STAMP=$(date +%s) node scripts/prepare-web.mjs
+      - name: Write live/ and its manifest
+        env: { NOTE: "${{ inputs.note }}" }
+        run: |
+          mkdir -p live && cp www/index.html live/index.html
+          node -e '
+            const fs = require("fs"), crypto = require("crypto");
+            const h = fs.readFileSync("live/index.html", "utf8"), m = h.match(/<!-- twintone-live-build (\d+) -->/);
+            if (!m) throw new Error("no build marker");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const man = { stamp: +m[1], minShell: pkg.version, size: h.length, sha256: crypto.createHash("sha256").update(h, "utf8").digest("hex"), note: process.env.NOTE };
+            fs.writeFileSync("live/manifest.json", JSON.stringify(man, null, 2) + "\n"); console.log(man);'
+      - name: Publish
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add live && git commit -m "Live update: ${{ inputs.note }}" && git push
