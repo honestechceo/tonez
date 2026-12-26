@@ -2101,19 +2101,77 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       P[i] = x; P[i + 1] = y;
     }
   }
+  function cymBolt(g, W, glass) {                                     // the bolt that holds a round plate
+    if (CYM.plate === 'square') return;
+    const r = W * .02, gr = g.createRadialGradient(W / 2 - r * .35, W / 2 - r * .35, r * .1, W / 2, W / 2, r);
+    if (glass) { gr.addColorStop(0, 'rgba(200,230,255,.55)'); gr.addColorStop(1, 'rgba(10,16,30,.9)'); } else { gr.addColorStop(0, '#f4ecd6'); gr.addColorStop(.55, '#9a8f7a'); gr.addColorStop(1, '#3b362e'); }
+    g.fillStyle = gr; g.beginPath(); g.arc(W / 2, W / 2, r, 0, Math.PI * 2); g.fill();
+  }
+  // Look of all three views, drawn pixel by pixel from the plate's pattern (art adapted from Juan's design pack).
   function cymDraw() {
-    if (CYM.view !== 'sand' && CYM.sg) {
-      (CYM.view === 'water' ? cymWater : cymGlow)(performance.now() / 1000);
-      const cv = $('cymCanvas'), W = cv && cv.width; if (cv && CYM.plate !== 'square') { const g = cv.getContext('2d'); g.fillStyle = '#7d8088'; g.beginPath(); g.arc(W / 2, W / 2, W * .022, 0, Math.PI * 2); g.fill(); }
-      return;
+    const canvas = $('cymCanvas'); if (!canvas) return;
+    if (!CYM.sg) return;
+    const ctx = canvas.getContext('2d'), W = canvas.width, sand = CYM.view === 'sand', water = CYM.view === 'water';
+    const N = Math.min(W, sand ? 640 : 352), im = cymViewCanvas(N), d = im.data, sq = CYM.plate === 'square';
+    const t = reduceMotion() ? 0 : performance.now() / 1000 * 2 * Math.PI * .45;    // slow drift of the light
+    const accent = sand ? [255, 183, 80] : water ? [73, 235, 255] : [160, 100, 255], glint = Math.cos(t), glintY = Math.sin(t);
+    if (sand) {
+      // a dark, faintly textured plate, made once per size
+      const key = N + '-' + sq;
+      if (CYM.bedKey !== key) {
+        CYM.bedKey = key; CYM.bed = new Uint8ClampedArray(d.length);
+        for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k += 4) {
+          const x = 2 * i / N - 1, y = 2 * j / N - 1, r = Math.sqrt(x * x + y * y), b = 5 + Math.random() * 6 + 9 * Math.max(0, 1 - r) + 2 * Math.sin(r * 530);
+          CYM.bed[k] = b; CYM.bed[k + 1] = b * .84; CYM.bed[k + 2] = b * .92 + 4; CYM.bed[k + 3] = 255;
+        }
+      }
+      d.set(CYM.bed);
+      // every grain is a tiny lit bead: a bright centre, a soft gold halo and a small highlight
+      const P = CYM.pts;
+      for (let i = 0; i < P.length; i += 2) {
+        const x = (P[i] + 1) * N * .5, y = (P[i + 1] + 1) * N * .5, size = N / 520 * (.76 + .36 * Math.sin(i * 33.19)), light = .84 + .23 * Math.cos(i * 2.81), rad = Math.ceil(2.4 * size);
+        for (let j = (y | 0) - rad; j <= y + rad; j++) for (let k = (x | 0) - rad; k <= x + rad; k++) {
+          if (j < 0 || k < 0 || k >= N || j >= N) continue;
+          const dx = (k - x) / size, dy = (j - y) / size, q = dx * dx + dy * dy; if (q > 6) continue;
+          const v = light * (1 / (1 + q * q * 2) + .115 / (1 + q * .42)), o = (j * N + k) * 4, shine = Math.max(0, 1 - 2 * ((dx + .23) ** 2 + (dy + .31) ** 2));
+          d[o] += 250 * v; d[o + 1] += 146 * v + 55 * shine; d[o + 2] += 38 * v + 97 * shine;
+        }
+      }
+    } else {
+      const breathe = reduceMotion() ? 1 : .8 + .2 * Math.sin(performance.now() / 1000 * 2 * Math.PI * .8);   // the water swells and settles
+      for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o += 4) {
+        const x = (i + .5) * 2 / N - 1, y = (j + .5) * 2 / N - 1, r = x * x + y * y;
+        if (!sq && r > 1) { d[o + 3] = 0; continue; }
+        const h = cymSample(CYM.sg, x, y);
+        if (water) {
+          // reflected bright sky, two soft lights and a teal floor seen through the water
+          const nx = -.072 * breathe * cymSample(CYM.gx, x, y) + x * .19, ny = -.072 * breathe * cymSample(CYM.gy, x, y) + y * .19;
+          const inv = 1 / (1 + nx * nx + ny * ny), rx = 2 * nx * inv, ry = 2 * ny * inv;
+          const l = ry + .37 + .17 * rx + .09 * glint, strip = 1 / (1 + 100 * l * l);
+          const spec = 1 / (1 + 96 * ((rx + .36) ** 2 + (ry + .42) ** 2)) + .8 / (1 + 80 * ((rx - .53) ** 2 + (ry - .34) ** 2));
+          const focus = 1 / (1 + 52 * (h - .23 * rx + .12 * ry) ** 2), fresnel = (1 - inv) ** 2;
+          const a = strip * 117 + spec * 218 + fresnel * 48, b = focus * 45 + 62 * (.5 + .5 * h) + 40 * (1 - ry);
+          d[o] = 4 + a + .08 * b; d[o + 1] = 15 + 1.16 * a + b; d[o + 2] = 50 + a + .94 * b + rx * 28;
+        } else {
+          // the still lines as neon: a tight white core, a wide coloured falloff shifting magenta to cyan
+          const energy = cymSample(CYM.grid, x, y) * .3, v = Math.abs(h), q = v * 36, core = 1 / (1 + q * q), halo = 1 / (1 + .033 * q * q);
+          const power = Math.min(1, energy * 3 + .78), mix = .5 + .48 * Math.sin(4 * r + 2 * x * glint + 2 * y * glintY + t);
+          const beam = power * (180 * core + 106 * halo), fog = energy * (.12 + .43 * v);
+          d[o] = 6 + beam * (.27 + .7 * mix) + fog * 142 * mix + core * 68 * power;
+          d[o + 1] = 5 + beam * (1 - .77 * mix) + fog * 88 * (1 - mix) + core * 93 * power;
+          d[o + 2] = 23 + beam + fog * 158;
+        }
+        d[o + 3] = 255;
+      }
     }
-    const cv = $('cymCanvas'); if (!cv) return; const g = cv.getContext('2d'), W = cv.width, sq = CYM.plate === 'square', P = CYM.pts;
-    g.clearRect(0, 0, W, W);
-    g.fillStyle = '#1b2026'; g.beginPath(); if (sq) g.rect(W * .01, W * .01, W * .98, W * .98); else g.arc(W / 2, W / 2, W * .495, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = Math.max(1, W / 300); g.stroke();
-    g.fillStyle = '#e9d29a'; const d = Math.max(1, W / 340);
-    for (let i = 0; i < P.length; i += 2) g.fillRect((P[i] + 1) / 2 * W - d / 2, (P[i + 1] + 1) / 2 * W - d / 2, d, d);
-    if (!sq) { g.fillStyle = '#7d8088'; g.beginPath(); g.arc(W / 2, W / 2, W * .022, 0, Math.PI * 2); g.fill(); }
+    CYM.off2.getContext('2d').putImageData(im, 0, 0);
+    ctx.clearRect(0, 0, W, W); ctx.save(); ctx.beginPath();
+    if (sq) ctx.rect(.012 * W, .012 * W, .976 * W, .976 * W); else ctx.arc(W / 2, W / 2, W * .488, 0, Math.PI * 2);
+    ctx.save(); ctx.clip(); ctx.imageSmoothingEnabled = true; ctx.drawImage(CYM.off2, 0, 0, W, W); ctx.restore();
+    const edge = ctx.createLinearGradient(0, 0, W, W);                  // glowing rim
+    edge.addColorStop(0, '#ffffff'); edge.addColorStop(.32, 'rgba(' + accent + ',.27)'); edge.addColorStop(.67, 'rgba(' + accent + ',.94)'); edge.addColorStop(1, '#ffffff');
+    ctx.strokeStyle = edge; ctx.shadowBlur = W * .018; ctx.shadowColor = 'rgb(' + accent + ')'; ctx.lineWidth = W * .003; ctx.stroke(); ctx.restore();
+    cymBolt(ctx, W, !sand);
   }
   // ---- cymatics views: Sand (grains), Water (a rippling surface), Glow (the still lines lit up) ----
   function cymSample(arr, x, y) {
@@ -2130,43 +2188,6 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   function cymViewCanvas(N) {
     if (!CYM.off2 || CYM.off2.width !== N) { CYM.off2 = document.createElement('canvas'); CYM.off2.width = CYM.off2.height = N; CYM.img2 = CYM.off2.getContext('2d').createImageData(N, N); }
     return CYM.img2;
-  }
-  function cymWater(t) {
-    const cv = $('cymCanvas'); if (!cv) return; const g = cv.getContext('2d'), W = cv.width, N = 150, im = cymViewCanvas(N), d = im.data;
-    const ph = reduceMotion() ? .7 : Math.sin(t * 2 * Math.PI * .8), sl = .045 * ph;
-    const Lx = -.45, Ly = -.55, Lz = .7, Hx = Lx, Hy = Ly, Hz = Lz + 1, hn = Math.hypot(Hx, Hy, Hz);
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const x = (i + .5) / N * 2 - 1, y = (j + .5) / N * 2 - 1, o = (j * N + i) * 4;
-      if (!cymInside(x, y)) { d[o + 3] = 0; continue; }
-      const h = cymSample(CYM.sg, x, y) * ph, nx = -cymSample(CYM.gx, x, y) * sl, ny = -cymSample(CYM.gy, x, y) * sl, nl = Math.hypot(nx, ny, 1);
-      const dif = Math.max(0, (nx * Lx + ny * Ly + Lz) / nl), sp = Math.pow(Math.max(0, (nx * Hx + ny * Hy + Hz) / (nl * hn)), 60);
-      d[o] = Math.min(255, 6 + 30 * dif + 40 * Math.max(0, h) + 235 * sp);
-      d[o + 1] = Math.min(255, 34 + 110 * dif + 60 * Math.max(0, h) + 240 * sp);
-      d[o + 2] = Math.min(255, 52 + 140 * dif + 50 * Math.max(0, h) + 255 * sp); d[o + 3] = 255;
-    }
-    CYM.off2.getContext('2d').putImageData(im, 0, 0);
-    g.clearRect(0, 0, W, W); g.imageSmoothingEnabled = true; g.save(); g.beginPath();
-    if (CYM.plate === 'square') g.rect(W * .01, W * .01, W * .98, W * .98); else g.arc(W / 2, W / 2, W * .495, 0, Math.PI * 2);
-    g.clip(); g.drawImage(CYM.off2, 0, 0, W, W); g.restore();
-    g.strokeStyle = 'rgba(160,220,255,.25)'; g.lineWidth = Math.max(1, W / 300); g.beginPath();
-    if (CYM.plate === 'square') g.rect(W * .01, W * .01, W * .98, W * .98); else g.arc(W / 2, W / 2, W * .495, 0, Math.PI * 2); g.stroke();
-  }
-  function cymGlow(t) {
-    const cv = $('cymCanvas'); if (!cv) return; const g = cv.getContext('2d'), W = cv.width, N = 220;
-    if (CYM.glowKey !== CYM.key) {
-      const im = cymViewCanvas(N), d = im.data;
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-        const x = (i + .5) / N * 2 - 1, y = (j + .5) / N * 2 - 1, o = (j * N + i) * 4;
-        if (!cymInside(x, y)) { d[o + 3] = 0; continue; }
-        const a = Math.abs(cymSample(CYM.sg, x, y)), core = Math.exp(-a / .03), halo = Math.exp(-a / .14), r = Math.hypot(x, y);
-        d[o] = Math.min(255, 10 + 120 * halo + 200 * core + 30 * (1 - r)); d[o + 1] = Math.min(255, 14 + 170 * halo + 225 * core); d[o + 2] = Math.min(255, 24 + 200 * halo + 230 * core); d[o + 3] = 255;
-      }
-      CYM.off2.getContext('2d').putImageData(im, 0, 0); CYM.glowKey = CYM.key;
-    }
-    g.clearRect(0, 0, W, W); g.save(); g.beginPath();
-    if (CYM.plate === 'square') g.rect(W * .01, W * .01, W * .98, W * .98); else g.arc(W / 2, W / 2, W * .495, 0, Math.PI * 2);
-    g.clip(); g.fillStyle = '#05080e'; g.fillRect(0, 0, W, W);
-    g.globalAlpha = reduceMotion() ? 1 : .82 + .18 * Math.sin(t * 2 * Math.PI * .35); g.drawImage(CYM.off2, 0, 0, W, W); g.globalAlpha = 1; g.restore();
   }
   function cymUpdate(force) {
     const f = Math.round((st.L.f || 200) * 10) / 10, key = CYM.plate + '|' + f;
@@ -2202,7 +2223,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       <p class="hint" style="margin-top:8px">A plate's pattern for this tone, drawn from plate physics. Real plates of other sizes show each pattern at other frequencies.</p>`;
     const cv = $('cymCanvas'), W = Math.round(Math.min(c.clientWidth - 40, 520) * Math.min(2, window.devicePixelRatio || 1));
     cv.width = cv.height = Math.max(200, W);
-    if (!CYM.pts) { const n = 4200, P = new Float32Array(n * 2); for (let i = 0; i < n * 2; i += 2) { let x, y; do { x = Math.random() * 2 - 1; y = Math.random() * 2 - 1; } while (Math.hypot(x, y) > .97); P[i] = x; P[i + 1] = y; } CYM.pts = P; }
+    if (!CYM.pts) { const n = 9000, P = new Float32Array(n * 2); for (let i = 0; i < n * 2; i += 2) { let x, y; do { x = Math.random() * 2 - 1; y = Math.random() * 2 - 1; } while (Math.hypot(x, y) > .97); P[i] = x; P[i + 1] = y; } CYM.pts = P; }
     cymUpdate(true); cymStep(locked || matchMedia('(prefers-reduced-motion: reduce)').matches ? 260 : 6); cymDraw();
     c.querySelectorAll('#cymPlate button').forEach(b => b.addEventListener('click', () => {
       CYM.plate = b.dataset.v; store.set('twintone.cymPlate', CYM.plate);
