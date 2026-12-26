@@ -44,7 +44,7 @@ Make it yours:
 • Save any session or setup as an MP3 or WAV file to play anywhere.
 • Real recorded background sounds: ocean surf, rain, thunderstorm, wind, river, coquí frogs, birdsong, night crickets, a train ride and a crackling fire. Plus white, pink or brown noise. New sounds are added over time, free.
 • Sleep timer with a gentle fade-out, and saved presets.
-• A live galaxy background with shooting stars, warp-speed stars that pulse with your beat, or six moving scenes: Northern Lights, Infinite Waves, Solar Lotus, Violet Awakening, Crescent Dream and Sapphire Shower (or turn it off).
+• A live galaxy background with shooting stars, warp-speed stars that pulse with your beat, or, with Pro, six moving scenes: Northern Lights, Infinite Waves, Solar Lotus, Violet Awakening, Crescent Dream and Sapphire Shower (or turn it off).
 • Arrange the screen your way: move sections up or down and hide the ones you don't use.
 
 Drum kits:
@@ -60,7 +60,7 @@ Cymatics:
 Test it yourself:
 • A blind test plays the real session or a no-beat version without telling you which. Rate how you feel before and after, and see your own results over time.
 
-TwinTone Pro (one-time purchase) unlocks your own sessions, saved audio files, your own music, drum kits, bells, cymatics, speaker modes and blind tests. Each has free tries first. The tone generator, beats, popular tones, guide, presets, sleep timer and built-in sessions are always free.
+TwinTone Pro (one-time purchase) unlocks your own sessions, saved audio files, your own music, drum kits, bells, cymatics, moving scene backgrounds, speaker modes and blind tests. Most have free tries first. The tone generator, beats, popular tones, guide, presets, sleep timer and built-in sessions are always free.
 
 Headphones are needed for binaural beats. TwinTone is for relaxation and listening. It isn't a medical device.
 
