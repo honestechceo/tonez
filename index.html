@@ -352,6 +352,13 @@ input[type=range]:disabled { opacity: .35; }
 /* galaxy background */
 .sky { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; display: none; }
 html.galaxy .sky { display: block; }
+#skyVid { object-fit: cover; background: #04060c center / cover no-repeat; }
+html.galaxy #skyVid, html.galaxy.vidbg canvas.sky { display: none; }
+html.galaxy.vidbg #skyVid { display: block; }
+.scenes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.scene { position: relative; aspect-ratio: 9 / 13; border-radius: 12px; overflow: hidden; border: 2px solid transparent; padding: 0; background: #0a0e1d center / cover no-repeat; cursor: pointer; }
+.scene span { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 6px; font-size: 11.5px; font-weight: 600; color: #fff; text-align: center; background: linear-gradient(transparent, rgba(0,0,0,.75)); }
+.scene[aria-pressed="true"] { border-color: var(--accent, #5ee6c8); }
 html.galaxy { background: #04060c; }
 html.galaxy body { background: transparent; }
 html.galaxy body::before { background: rgba(4, 6, 12, .55); }
@@ -368,7 +375,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } * { transition: none !important; } }
 </style>
 
-<canvas class="sky" id="skyBg" aria-hidden="true"></canvas><canvas class="sky" id="skyFx" aria-hidden="true"></canvas>
+<canvas class="sky" id="skyBg" aria-hidden="true"></canvas><canvas class="sky" id="skyFx" aria-hidden="true"></canvas><video class="sky" id="skyVid" aria-hidden="true" muted playsinline loop preload="none" disablepictureinpicture></video>
 <div class="app">
   <header>
     <div class="brand">
@@ -1077,8 +1084,9 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
         <div class="label list-label">TwinTone Pro</div>
         <div class="list"><button class="item" id="aboutPro"><span><span class="t">${PRO.on ? 'Pro is unlocked' : 'Pay once, keep it forever'}</span><span class="s">${PRO.on ? 'Thank you!' : 'Your own sessions, saved files, your music, speaker modes and blind tests'}</span></span><span class="r"><b>${PRO.on ? '✓' : esc(PRO.price)}</b></span></button></div>
         <div class="label list-label">Look</div>
-        <div class="list"><div class="item" style="display:block"><span class="t">Background</span><span class="s">Galaxy: stars and shooting stars. Warp: stars rushing past, pulsing with your beat. Off saves battery.</span>
-          <div class="seg seg3" id="skySeg" style="margin-top:8px">${[['off', 'Off'], ['galaxy', 'Galaxy'], ['warp', 'Warp']].map(([k, l]) => `<button data-v="${k}" aria-pressed="${(SKY.on ? SKY.style : 'off') === k}">${l}</button>`).join('')}</div></div>
+        <div class="list"><div class="item" style="display:block"><span class="t">Background</span><span class="s">Galaxy: stars and shooting stars. Warp: stars rushing past, pulsing with your beat. Or pick a moving scene. Off saves battery.</span>
+          <div class="seg seg3" id="skySeg" style="margin-top:8px">${[['off', 'Off'], ['galaxy', 'Galaxy'], ['warp', 'Warp']].map(([k, l]) => `<button data-v="${k}" aria-pressed="${(SKY.on ? SKY.style : 'off') === k}">${l}</button>`).join('')}</div>
+          <div class="scenes" id="sceneGrid">${SCENES.map(x => `<button class="scene" data-v="vid:${x.id}" aria-pressed="${SKY.on && SKY.style === 'vid:' + x.id}" style="background-image:url('${x.file.replace(/\.\w+$/, '.jpg')}')"><span>${esc(x.name)}</span></button>`).join('')}</div></div>
         <div class="item"><span><span class="t">Arrange sections</span><span class="s">Move cards up or down, and hide the ones you don't use.</span></span><button class="btn-sec" id="arrangeOpen" style="margin-left:auto;min-height:38px;padding:0 14px">Arrange</button></div></div>
         <div class="label list-label">Privacy</div>
         <div class="list"><p>TwinTone collects no data. Your presets and settings stay in this browser.</p></div>
@@ -1087,7 +1095,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       </div>`);
     $('sheet').querySelector('[data-close]').onclick = closeSheet;
     $('aboutPro').onclick = () => openPro();
-    document.querySelectorAll('#skySeg button').forEach(b => b.onclick = () => { setSky(b.dataset.v); document.querySelectorAll('#skySeg button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+    const skyBtns = document.querySelectorAll('#skySeg button, #sceneGrid button');
+    skyBtns.forEach(b => b.onclick = () => { setSky(b.dataset.v); skyBtns.forEach(x => x.setAttribute('aria-pressed', x === b)); });
     $('arrangeOpen').onclick = openArrange;
   }
 
@@ -2803,7 +2812,18 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   // a Milky Way band with nebula clouds in TwinTone's colors and a few thousand stars on one
   // still layer, then twinkling stars and shooting stars on a light animated layer at ~30 fps.
   // Stops while the app is in the background; Reduce Motion keeps it still.
-  const SKY = { on: store.get('twintone.galaxy', true) !== false, style: store.get('twintone.skyStyle', 'galaxy') === 'warp' ? 'warp' : 'galaxy', warp: [], raf: 0, last: 0, tw: [], shots: [], next: 0, w: 0, h: 0, dpr: 1 };
+  // Video scenes (made by Juan). Each is a 10.5 s loop whose end fades into its start, so it repeats without a jump.
+  const SCENES = [
+    { id: 'aurora', name: 'Northern Lights', file: 'scenes/aurora.mp4' },
+    { id: 'waves', name: 'Infinite Waves', file: 'scenes/waves.mp4' },
+    { id: 'lotus', name: 'Solar Lotus', file: 'scenes/lotus.mp4' },
+    { id: 'violet', name: 'Violet Awakening', file: 'scenes/violet.mp4' },
+    { id: 'crescent', name: 'Crescent Dream', file: 'scenes/crescent.mp4' },
+    { id: 'sapphire', name: 'Sapphire Shower', file: 'scenes/sapphire.mp4' },
+  ];
+  const sceneOf = st => SCENES.find(x => 'vid:' + x.id === st);
+  const skyStyle0 = store.get('twintone.skyStyle', 'galaxy');
+  const SKY = { on: store.get('twintone.galaxy', true) !== false, style: skyStyle0 === 'warp' || sceneOf(skyStyle0) ? skyStyle0 : 'galaxy', vidUrl: '', vidFor: '', warp: [], raf: 0, last: 0, tw: [], shots: [], next: 0, w: 0, h: 0, dpr: 1 };
   const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
   function skyBuild() {
     const bg = $('skyBg'), fx = $('skyFx'), dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -2900,14 +2920,37 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     SKY.last = now; skyDraw(now, dt);
   }
   function skyStart() { if (SKY.on && !SKY.raf) { SKY.last = 0; SKY.raf = requestAnimationFrame(skyLoop); } }
-  function setSky(style) {                                        // 'off' | 'galaxy' | 'warp'
+  function setSky(style) {                                        // 'off' | 'galaxy' | 'warp' | 'vid:<scene>'
     if (style === 'off') return setGalaxy(false);
     SKY.style = style; store.set('twintone.skyStyle', style); setGalaxy(true);
   }
   function setGalaxy(on) {
     SKY.on = on; store.set('twintone.galaxy', on);
+    const sc = on && sceneOf(SKY.style);
     document.documentElement.classList.toggle('galaxy', on);
-    if (on) { skyBuild(); skyStart(); } else if (SKY.raf) { cancelAnimationFrame(SKY.raf); SKY.raf = 0; }
+    document.documentElement.classList.toggle('vidbg', !!sc);
+    if (on && !sc) { skyBuild(); skyStart(); } else if (SKY.raf) { cancelAnimationFrame(SKY.raf); SKY.raf = 0; }
+    if (sc) skyVideo(sc); else { const v = $('skyVid'); v.pause(); }
+  }
+  // The video is read into memory and played from there: in the app, a direct video link may not play (see fetchAudio).
+  async function skyVideo(sc) {
+    const v = $('skyVid'), poster = sc.file.replace(/\.\w+$/, '.jpg');
+    v.poster = poster; v.style.backgroundImage = `url("${poster}")`;
+    if (SKY.vidFor !== sc.id) {
+      SKY.vidFor = sc.id; v.pause();
+      let url = '';
+      try { const b = await fetchAudio(sc.file); if (SKY.vidFor !== sc.id) return; url = URL.createObjectURL(new Blob([b], { type: 'video/mp4' })); }
+      catch { if (SKY.vidFor !== sc.id) return; url = sc.file; }      // fall back to the direct link
+      if (SKY.vidUrl.startsWith('blob:')) URL.revokeObjectURL(SKY.vidUrl);
+      SKY.vidUrl = url; v.src = url;
+    }
+    skyVidPlay();
+  }
+  function skyVidPlay() {
+    const v = $('skyVid');
+    if (!SKY.on || !sceneOf(SKY.style) || !v.src || document.hidden) return;
+    if (reduceMotion()) { v.pause(); return; }                     // still picture only
+    v.muted = true; const p = v.play(); if (p && p.catch) p.catch(() => {});
   }
   let skyW = 0, skyH = 0, skyT;
   window.addEventListener('resize', () => {
@@ -2918,7 +2961,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
       if (w !== skyW || Math.abs(h - skyH) > skyH * .15) { skyW = w; skyH = h; skyBuild(); }
     }, 200);
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) skyStart(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (sceneOf(SKY.style)) skyVidPlay(); else skyStart(); } });
 
   /* ---------- wire up ---------- */
   function sizeBeat() { const bi = $('beatIn'); bi.style.width = Math.max(1.4, bi.value.length * .62 + .35) + 'em'; }
@@ -2947,7 +2990,8 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   applyMode();
   renderBlindCard();
   proInit();
-  if (SKY.on) { document.documentElement.classList.add('galaxy'); requestAnimationFrame(() => { const c = $('skyBg'); skyW = c.clientWidth; skyH = c.clientHeight; skyBuild(); skyStart(); }); }
+  if (SKY.on && sceneOf(SKY.style)) setGalaxy(true);
+  else if (SKY.on) { document.documentElement.classList.add('galaxy'); requestAnimationFrame(() => { const c = $('skyBg'); skyW = c.clientWidth; skyH = c.clientHeight; skyBuild(); skyStart(); }); }
   restoreMusic();
   $('chips').innerHTML = QUICK.map(([n, v]) => `<button class="chip bchip b-${n.toLowerCase()}" data-v="${v}" aria-pressed="false" aria-label="${n} ${v} hertz"><b>${fmt(v)}</b><small>${({ Delta: 'δ', Theta: 'θ', Alpha: 'α', Beta: 'β', Gamma: 'γ' })[n] || ''} ${n}</small></button>`).join('');
   document.querySelectorAll('#chips .chip').forEach(c => c.addEventListener('click', () => setBeat(+c.dataset.v)));

@@ -17,6 +17,8 @@ await mkdir(join(dest, 'music'), { recursive: true });
 await copyFile(join(root, 'music/the-ember-was-never-gone.mp3'), join(dest, 'music/the-ember-was-never-gone.bin'));
 await mkdir(join(dest, 'sounds'), { recursive: true });
 for (const f of await readdir(join(root, 'sounds'))) if (f.endsWith('.mp3')) await copyFile(join(root, 'sounds', f), join(dest, 'sounds', f.replace(/\.mp3$/, '.bin')));
+await mkdir(join(dest, 'scenes'), { recursive: true });           // video backgrounds: .mp4 ships as .bin for the same reason
+for (const f of await readdir(join(root, 'scenes'))) if (/\.(mp4|jpg)$/.test(f)) await copyFile(join(root, 'scenes', f), join(dest, 'scenes', f.replace(/\.mp4$/, '.bin')));
 await copyFile(join(nm, '@capacitor/core/dist/capacitor.js'), join(dest, 'capacitor.js'));
 await copyFile(join(nm, 'lamejs/lame.min.js'), join(dest, 'vendor/lame.min.js'));
 
@@ -52,7 +54,10 @@ document.open();document.write(j.html);document.close()},0)})}catch(e){}})();</s
 html = html.replace('<head>', `<head>${boot}<!-- twintone-live-build ${STAMP} --><script>document.documentElement.classList.add('native')</script><script src="capacitor.js"></script><script src="native.js"></script><style id="app-css">${appCss}</style>`);
 { const n = (html.match(/(['"])(sounds|music)\/[\w-]+\.mp3\1/g) || []).length;
   if (n < 8) throw new Error('prepare-web: expected the bundled audio paths, found ' + n);
-  html = html.replace(/(['"])((?:sounds|music)\/[\w-]+)\.mp3\1/g, '$1$2.bin$1'); }
+  html = html.replace(/(['"])((?:sounds|music)\/[\w-]+)\.mp3\1/g, '$1$2.bin$1');
+  const v = (html.match(/(['"])scenes\/[\w-]+\.mp4\1/g) || []).length;
+  if (v < 6) throw new Error('prepare-web: expected the video background paths, found ' + v);
+  html = html.replace(/(['"])(scenes\/[\w-]+)\.mp4\1/g, '$1$2.bin$1'); }
 { const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]; const main = scripts.sort((x, y) => y[1].length - x[1].length)[0];
   html = html.replace(main[0], '<script>if (window.__liveTakeover) throw "TwinTone live copy takes over";' + main[1] + '</script>'); }
 if (/fonts\.googleapis|cdn\.jsdelivr/.test(html)) throw new Error('prepare-web: an online-only link is still in index.html');
