@@ -358,6 +358,7 @@ html.galaxy.vidbg #skyVid { display: block; }
 .scenes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
 .scene { position: relative; aspect-ratio: 9 / 13; border-radius: 12px; overflow: hidden; border: 2px solid transparent; padding: 0; background: #0a0e1d center / cover no-repeat; cursor: pointer; }
 .scene span { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 6px; font-size: 11.5px; font-weight: 600; color: #fff; text-align: center; background: linear-gradient(transparent, rgba(0,0,0,.75)); }
+.scene.locked::after { content: 'PRO'; position: absolute; top: 6px; right: 6px; padding: 2px 6px; border-radius: 6px; font-size: 10px; font-weight: 700; letter-spacing: .04em; color: #fff; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.25); }
 .scene[aria-pressed="true"] { border-color: var(--accent, #5ee6c8); }
 html.galaxy { background: #04060c; }
 html.galaxy body { background: transparent; }
@@ -1084,9 +1085,9 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
         <div class="label list-label">TwinTone Pro</div>
         <div class="list"><button class="item" id="aboutPro"><span><span class="t">${PRO.on ? 'Pro is unlocked' : 'Pay once, keep it forever'}</span><span class="s">${PRO.on ? 'Thank you!' : 'Your own sessions, saved files, your music, speaker modes and blind tests'}</span></span><span class="r"><b>${PRO.on ? '✓' : esc(PRO.price)}</b></span></button></div>
         <div class="label list-label">Look</div>
-        <div class="list"><div class="item" style="display:block"><span class="t">Background</span><span class="s">Galaxy: stars and shooting stars. Warp: stars rushing past, pulsing with your beat. Or pick a moving scene. Off saves battery.</span>
+        <div class="list"><div class="item" style="display:block"><span class="t">Background</span><span class="s">Galaxy: stars and shooting stars. Warp: stars rushing past, pulsing with your beat. With Pro, pick a moving scene. Off saves battery.</span>
           <div class="seg seg3" id="skySeg" style="margin-top:8px">${[['off', 'Off'], ['galaxy', 'Galaxy'], ['warp', 'Warp']].map(([k, l]) => `<button data-v="${k}" aria-pressed="${(SKY.on ? SKY.style : 'off') === k}">${l}</button>`).join('')}</div>
-          <div class="scenes" id="sceneGrid">${SCENES.map(x => `<button class="scene" data-v="vid:${x.id}" aria-pressed="${SKY.on && SKY.style === 'vid:' + x.id}" style="background-image:url('${x.file.replace(/\.\w+$/, '.jpg')}')"><span>${esc(x.name)}</span></button>`).join('')}</div></div>
+          <div class="scenes" id="sceneGrid">${SCENES.map(x => `<button class="scene${PRO.on ? '' : ' locked'}" data-v="vid:${x.id}" aria-pressed="${SKY.on && SKY.style === 'vid:' + x.id}" style="background-image:url('${x.file.replace(/\.\w+$/, '.jpg')}')"><span>${esc(x.name)}</span></button>`).join('')}</div></div>
         <div class="item"><span><span class="t">Arrange sections</span><span class="s">Move cards up or down, and hide the ones you don't use.</span></span><button class="btn-sec" id="arrangeOpen" style="margin-left:auto;min-height:38px;padding:0 14px">Arrange</button></div></div>
         <div class="label list-label">Privacy</div>
         <div class="list"><p>TwinTone collects no data. Your presets and settings stay in this browser.</p></div>
@@ -1096,7 +1097,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     $('sheet').querySelector('[data-close]').onclick = closeSheet;
     $('aboutPro').onclick = () => openPro();
     const skyBtns = document.querySelectorAll('#skySeg button, #sceneGrid button');
-    skyBtns.forEach(b => b.onclick = () => { setSky(b.dataset.v); skyBtns.forEach(x => x.setAttribute('aria-pressed', x === b)); });
+    skyBtns.forEach(b => b.onclick = () => { if (setSky(b.dataset.v) === false) return; skyBtns.forEach(x => x.setAttribute('aria-pressed', x === b)); });
     $('arrangeOpen').onclick = openArrange;
   }
 
@@ -2718,14 +2719,15 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     blind: { free: 2, name: 'Blind tests', tryWord: 'blind test', desc: 'Find out whether a frequency really works for you.' },
     drums: { free: 2, name: 'Drum kits', tryWord: 'drum listen', desc: 'Boom bap, palo, hand drums, shaman drum, heartbeat and temple bowls under your tones.' },
     bells: { free: 2, name: 'Bells', tryWord: 'bell listen', desc: 'Church bell, temple bell, singing bowl and chime, tuned to your tone.' },
-    cymatics: { free: 0, trial: 3, name: 'Cymatics', tryWord: 'trial', desc: 'Live sand patterns for the tone you play.' }
+    cymatics: { free: 0, trial: 3, name: 'Cymatics', tryWord: 'trial', desc: 'Live sand patterns for the tone you play.' },
+    scenes: { free: 0, name: 'Moving scenes', tryWord: 'scene', desc: 'Six video backgrounds: Northern Lights, Infinite Waves, Solar Lotus, Violet Awakening, Crescent Dream and Sapphire Shower.' }
   };
   const Cap = window.Capacitor, NATIVE = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.registerPlugin);
   const Store = NATIVE ? Cap.registerPlugin('NativePurchases') : null;
   const PRO = { on: store.get('twintone.pro', false) === true, price: '$4.99', found: false, busy: false, err: '', spentThisOpen: {} };
   const tries = () => store.get('twintone.tries', {}) || {};
   const triesLeft = k => Math.max(0, PRO_FEATS[k].free - (tries()[k] || 0));
-  function setPro(v) { PRO.on = !!v; store.set('twintone.pro', PRO.on); if (sheetKind === 'pro') openPro(); renderDrums(); renderBells_(); renderCym(); cymKick(); }
+  function setPro(v) { PRO.on = !!v; store.set('twintone.pro', PRO.on); if (sheetKind === 'pro') openPro(); renderDrums(); renderBells_(); renderCym(); cymKick(); sceneLocks(); }
   const owns = list => (list || []).some(x => (x.productIdentifier || x.productId) === PRODUCT);
   async function loadProduct() {
     try {
@@ -2788,9 +2790,9 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     openSheet('pro', `<div class="sheet-head"><span style="min-width:60px"></span><h2>TwinTone Pro</h2><button data-close>${PRO.on ? 'Done' : 'Not now'}</button></div>
       <div class="pro-hero">
         <b>${PRO.on ? 'Pro is unlocked' : 'Pay once. Yours forever.'}</b>
-        <span>${PRO.on ? 'Thank you for supporting TwinTone. Everything below is yours.' : w && w.trial ? `Your ${w.trial}-day ${w.name} trial has ended. Unlock it, and everything else below, for good.` : w ? `You've used your free ${w.tryWord}${w.free > 1 ? 's' : ''}. Unlock it, and everything else below, for good.` : 'No subscription, no ads. One purchase unlocks everything below, on every device with your Apple ID.'}</span>
+        <span>${PRO.on ? 'Thank you for supporting TwinTone. Everything below is yours.' : w && w.trial ? `Your ${w.trial}-day ${w.name} trial has ended. Unlock it, and everything else below, for good.` : w && !w.free ? `${w.name} come with Pro. Unlock them, and everything else below, for good.` : w ? `You've used your free ${w.tryWord}${w.free > 1 ? 's' : ''}. Unlock it, and everything else below, for good.` : 'No subscription, no ads. One purchase unlocks everything below, on every device with your Apple ID.'}</span>
       </div>
-      <div class="list">${Object.entries(PRO_FEATS).map(([k, f]) => `<div class="pro-row"><span class="pro-tick">${PRO.on ? '✓' : f.trial ? (cymLocked() ? '✓' : cymDaysLeft()) : !triesLeft(k) ? '✓' : triesLeft(k)}</span><span><b>${f.name}</b><span class="s">${f.desc}${PRO.on ? '' : f.trial ? (cymLocked() ? ' Free trial ended.' : ` Free for ${cymDaysLeft()} more day${cymDaysLeft() === 1 ? '' : 's'}.`) : ` ${triesLeft(k) ? `${triesLeft(k)} free ${f.tryWord}${triesLeft(k) > 1 ? 's' : ''} left.` : 'Free tries used.'}`}</span></span></div>`).join('')}</div>
+      <div class="list">${Object.entries(PRO_FEATS).map(([k, f]) => `<div class="pro-row"><span class="pro-tick">${PRO.on ? '✓' : f.trial ? (cymLocked() ? '✓' : cymDaysLeft()) : !triesLeft(k) ? '✓' : triesLeft(k)}</span><span><b>${f.name}</b><span class="s">${f.desc}${PRO.on ? '' : f.trial ? (cymLocked() ? ' Free trial ended.' : ` Free for ${cymDaysLeft()} more day${cymDaysLeft() === 1 ? '' : 's'}.`) : !f.free ? ' Pro only.' : ` ${triesLeft(k) ? `${triesLeft(k)} free ${f.tryWord}${triesLeft(k) > 1 ? 's' : ''} left.` : 'Free tries used.'}`}</span></span></div>`).join('')}</div>
       <p class="hint" style="margin:10px 2px 0">Always free: the tone generator, beats and popular tones, the frequency guide, presets, the sleep timer and the built-in sessions.</p>
       ${msg ? `<p class="toast">${esc(msg)}</p>` : ''}
       ${PRO.on ? '' : `<button class="btn" id="proBuy" style="width:100%;margin-top:14px;min-height:52px;font-size:17px"${PRO.busy ? ' disabled' : ''}>${NATIVE ? `Unlock Pro · ${esc(PRO.price)}` : 'Get the iPhone app'}</button>
@@ -2823,7 +2825,7 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   ];
   const sceneOf = st => SCENES.find(x => 'vid:' + x.id === st);
   const skyStyle0 = store.get('twintone.skyStyle', 'galaxy');
-  const SKY = { on: store.get('twintone.galaxy', true) !== false, style: skyStyle0 === 'warp' || sceneOf(skyStyle0) ? skyStyle0 : 'galaxy', vidUrl: '', vidFor: '', warp: [], raf: 0, last: 0, tw: [], shots: [], next: 0, w: 0, h: 0, dpr: 1 };
+  const SKY = { on: store.get('twintone.galaxy', true) !== false, style: skyStyle0 === 'warp' || (sceneOf(skyStyle0) && PRO.on) ? skyStyle0 : 'galaxy', vidUrl: '', vidFor: '', warp: [], raf: 0, last: 0, tw: [], shots: [], next: 0, w: 0, h: 0, dpr: 1 };
   const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
   function skyBuild() {
     const bg = $('skyBg'), fx = $('skyFx'), dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -2920,7 +2922,14 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
     SKY.last = now; skyDraw(now, dt);
   }
   function skyStart() { if (SKY.on && !SKY.raf) { SKY.last = 0; SKY.raf = requestAnimationFrame(skyLoop); } }
+  // Scenes are Pro. If Pro goes away (refund, left Family Sharing), fall back to Galaxy.
+  function sceneLocks() {
+    try { SKY; } catch { return; }                                  // called before the background is set up
+    if (!PRO.on && sceneOf(SKY.style)) { SKY.style = 'galaxy'; store.set('twintone.skyStyle', 'galaxy'); if (SKY.on) setGalaxy(true); }
+    document.querySelectorAll('#sceneGrid .scene').forEach(b => b.classList.toggle('locked', !PRO.on));
+  }
   function setSky(style) {                                        // 'off' | 'galaxy' | 'warp' | 'vid:<scene>'
+    if (sceneOf(style) && !PRO.on) { openPro('scenes'); return false; }
     if (style === 'off') return setGalaxy(false);
     SKY.style = style; store.set('twintone.skyStyle', style); setGalaxy(true);
   }
