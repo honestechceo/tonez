@@ -373,19 +373,33 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
 .switch[aria-checked="true"]::after { transform: translateX(20px); }
 .sample-btn { width: 100%; margin-top: 8px; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
 .sample-btn small { font-size: 12px; font-weight: 600; color: var(--muted); }
+/* watch the background: everything else fades away until you tap */
+.hdr-btns { display: flex; gap: 2px; }
+html:not(.galaxy) #viewBtn { display: none; }
+.app, .transport { transition: opacity .45s ease; }
+html.bgview .app, html.bgview .transport { opacity: 0; pointer-events: none; }
+html.bgview body::before { opacity: 0; }
+#bgExit { position: fixed; inset: 0; z-index: 15; display: none; cursor: pointer; }
+html.bgview #bgExit { display: block; }
+#bgExit span { position: absolute; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); padding: 8px 14px; border-radius: 99px; font-size: 13px; color: #fff; background: rgba(0,0,0,.45); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); white-space: nowrap; transition: opacity .8s ease; }
+#bgExit.quiet span { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } * { transition: none !important; } }
 </style>
 
 <canvas class="sky" id="skyBg" aria-hidden="true"></canvas><canvas class="sky" id="skyFx" aria-hidden="true"></canvas><video class="sky" id="skyVid" aria-hidden="true" muted playsinline loop preload="none" disablepictureinpicture></video>
+<div id="bgExit" role="button" aria-label="Show TwinTone again" tabindex="-1"><span>Tap anywhere to come back</span></div>
 <div class="app">
   <header>
     <div class="brand">
       <svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><path d="M1 7 C4 -1 8 -1 12 7 S20 15 23 7" fill="none" stroke="#3cc4cb" stroke-width="2.5" stroke-linecap="round"/><path d="M1 7 C3.5 0 6.5 0 9.6 7 S15.5 14 19 7 S22.5 2 23 3" fill="none" stroke="#f0765b" stroke-width="2.5" stroke-linecap="round"/></svg>
       TwinTone
     </div>
+    <div class="hdr-btns"><button class="icon-btn" id="viewBtn" aria-label="Hide everything and watch the background">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
     <button class="icon-btn" id="aboutBtn" aria-label="About TwinTone">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5" stroke-linecap="round"/></svg>
-    </button>
+    </button></div>
   </header>
 
   <section class="card" aria-label="Made for you" id="mixCard"></section>
@@ -3045,6 +3059,13 @@ html.galaxy .transport { background: rgba(8, 11, 19, .6); }
   $('play').addEventListener('click', toggle);
   $('presetsBtn').addEventListener('click', openPresets);
   $('timerBtn').addEventListener('click', openTimer);
+  // Eye button: hide the cards and controls so only the background (and your sound) is left. Any tap brings them back.
+  { let quietT = 0; const ex = $('bgExit');
+    const show = on => { document.documentElement.classList.toggle('bgview', on); clearTimeout(quietT); ex.classList.remove('quiet');
+      if (on) quietT = setTimeout(() => ex.classList.add('quiet'), 2500); else $('viewBtn').focus({ preventScroll: true }); };
+    $('viewBtn').addEventListener('click', () => show(true));
+    ex.addEventListener('click', () => show(false));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.documentElement.classList.contains('bgview')) show(false); }); }
   $('aboutBtn').addEventListener('click', openAbout);
   $('guideBtn').addEventListener('click', openGuide);
   renderToneChips();

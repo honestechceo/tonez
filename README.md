@@ -18,7 +18,7 @@ The same page is built into an iPhone app by GitHub Actions (`.github/workflows/
 Small fixes can reach phones without an App Store review:
 
 1. Merge the fix to `main` as usual.
-2. Run **Actions → Publish live update** (or `gh workflow run live.yml -f note="what it fixes"`).
+2. Run **Actions → Publish live update** (or `gh workflow run live.yml -f note="what it fixes"`). Add `-f min_shell=1.3.0` to also reach phones on an older App Store version, but only if that version already has every file the page uses (videos, sounds).
    It builds the app page exactly like the App Store build and publishes `live/index.html` and `live/manifest.json` to GitHub Pages.
 3. Phones download it the next time TwinTone opens. They check the size, SHA-256, build marker and that the code parses, then switch on the following launch.
    If it doesn't start within 6 seconds, the app marks it bad and goes back to its built-in copy.
