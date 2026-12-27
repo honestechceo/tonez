@@ -7,6 +7,9 @@ on:
       note:
         description: What this update fixes
         required: true
+      min_shell:
+        description: Lowest App Store version that gets it (blank = the version in package.json). It must have every file the page uses.
+        required: false
 permissions:
   contents: write
 concurrency: { group: live, cancel-in-progress: false }
@@ -21,7 +24,7 @@ jobs:
       - name: Build the app page
         run: LIVE_STAMP=$(date +%s) node scripts/prepare-web.mjs
       - name: Write live/ and its manifest
-        env: { NOTE: "${{ inputs.note }}" }
+        env: { NOTE: "${{ inputs.note }}", MIN_SHELL: "${{ inputs.min_shell }}" }
         run: |
           mkdir -p live && cp www/index.html live/index.html
           node -e '
@@ -29,7 +32,7 @@ jobs:
             const h = fs.readFileSync("live/index.html", "utf8"), m = h.match(/<!-- twintone-live-build (\d+) -->/);
             if (!m) throw new Error("no build marker");
             const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            const man = { stamp: +m[1], minShell: pkg.version, size: h.length, sha256: crypto.createHash("sha256").update(h, "utf8").digest("hex"), note: process.env.NOTE };
+            const man = { stamp: +m[1], minShell: (process.env.MIN_SHELL || "").trim() || pkg.version, size: h.length, sha256: crypto.createHash("sha256").update(h, "utf8").digest("hex"), note: process.env.NOTE };
             fs.writeFileSync("live/manifest.json", JSON.stringify(man, null, 2) + "\n"); console.log(man);'
       - name: Publish
         run: |
