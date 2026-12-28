@@ -293,7 +293,11 @@ input[type=range]:disabled { opacity: .35; }
 .b-delta { --g1: #5b6cff; --g2: #2c2a8a; } .b-theta { --g1: #8a5cf0; --g2: #4b2a9e; } .b-alpha { --g1: #3fbf8f; --g2: #1f6b5b; } .b-beta { --g1: #3aa7e8; --g2: #2346a8; } .b-gamma { --g1: #f0a04b; --g2: #b24a2a; }
 .ear-sweep { margin: 6px 0 10px; }
 .ear-sweep input { width: 100%; }
-.sweep-scale { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 700; color: var(--muted); margin-top: 2px; padding: 0 2px; }
+.sweep-scale { display: flex; justify-content: space-between; margin: -4px -8px -6px; }
+/* each mark is a real button with a finger-sized tap area; the text looks the same as before */
+.sweep-scale button { min-width: 36px; min-height: 30px; padding: 6px 6px; white-space: nowrap; font-size: 10.5px; font-weight: 700; color: var(--muted); border-radius: 8px; touch-action: manipulation; }
+.sweep-scale button:first-child { text-align: left; } .sweep-scale button:last-child { text-align: right; }
+.sweep-scale button:active { color: var(--text, #fff); background: rgba(255,255,255,.08); }
 .arrange-btn { width: 100%; min-height: 46px; margin: 4px 0 14px; }
 .lay-row { gap: 6px; align-items: center; }
 .lay-mv { width: 40px; height: 36px; border-radius: 10px; background: var(--raised); font-size: 17px; font-weight: 700; }
@@ -964,7 +968,7 @@ html.bgview #bgExit { display: block; }
           <button id="mute${ch}" aria-pressed="${st[ch].mute}" aria-label="Mute ${ch === 'L' ? 'left' : 'right'} ear">${st[ch].mute ? SPK_OFF : SPK}</button></div>
         <label class="freq"><input id="freq${ch}" type="text" inputmode="decimal" autocomplete="off" aria-label="${ch === 'L' ? 'Left' : 'Right'} frequency in hertz"><span>Hz</span></label>
         <div class="ear-sweep"><input type="range" id="sweep${ch}" min="0" max="1000" step="1" aria-label="${ch === 'L' ? 'Left' : 'Right'} frequency, 20 to 20,000 hertz" style="--c: var(--${ch === 'L' ? 'left' : 'right'})">
-          <div class="sweep-scale"><span>20 Hz</span><span>200</span><span>2k</span><span>20k</span></div></div>
+          <div class="sweep-scale" data-ch="${ch}">${[[20, '20 Hz'], [200, '200'], [2000, '2k'], [20000, '20k']].map(([hz, l]) => `<button type="button" data-hz="${hz}" aria-label="Set ${ch === 'L' ? 'left' : 'right'} ear to ${fmt(hz)} hertz">${l}</button>`).join('')}</div></div>
         <div class="nudge" data-ch="${ch}"><button data-d="-1">−1</button><button data-d="-0.1">−.1</button><button data-d="0.1">+.1</button><button data-d="1">+1</button></div>
         <div class="wave-sel"><svg class="glyph" id="glyph${ch}" viewBox="0 0 26 12"></svg>
           <select id="wave${ch}" aria-label="${ch === 'L' ? 'Left' : 'Right'} waveform">${WAVES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
@@ -979,6 +983,7 @@ html.bgview #bgExit { display: block; }
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
       inp.addEventListener('blur', () => { inp.value = fmt(st[ch].f).replace(/,/g, ''); });
       $('sweep' + ch).addEventListener('input', e => setFreq(ch, sweepToHz(+e.target.value)));
+      document.querySelectorAll(`.sweep-scale[data-ch="${ch}"] button`).forEach(b => b.addEventListener('click', () => setFreq(ch, +b.dataset.hz)));
       document.querySelectorAll(`.nudge[data-ch="${ch}"] button`).forEach(b => b.addEventListener('click', () => setFreq(ch, st[ch].f + parseFloat(b.dataset.d))));
       $('wave' + ch).addEventListener('change', e => setWave(ch, e.target.value));
       const lv = $('lvl' + ch);
